@@ -66,6 +66,10 @@ class MainActivity : Activity() {
 		}
 		listView.adapter = adapter
 		listView.emptyView = findViewById(R.id.empty)
+		listView.setOnItemClickListener { _, _, position, _ ->
+			startActivity(Intent(this, EditTaskActivity::class.java)
+				.putExtra(EditTaskActivity.EXTRA_TASK_ID, adapter.getItemId(position)))
+		}
 		listView.setOnItemLongClickListener { _, _, position, _ ->
 			askToReopen(adapter.getItem(position))
 			true

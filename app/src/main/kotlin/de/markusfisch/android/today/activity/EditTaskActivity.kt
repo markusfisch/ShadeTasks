@@ -20,7 +20,7 @@ class EditTaskActivity : Activity() {
 
 		taskId = intent.getLongExtra(EXTRA_TASK_ID, 0L)
 		val task = db.getTask(taskId)
-		if (task == null || task.done != null) {
+		if (task == null) {
 			finish()
 			return
 		}
@@ -56,6 +56,11 @@ class EditTaskActivity : Activity() {
 		}
 		saveButton.setOnClickListener { save(textView.text) }
 		findViewById<Button>(R.id.cancel).setOnClickListener { finish() }
+		findViewById<Button>(R.id.remove).setOnClickListener {
+			db.removeTask(taskId)
+			postTaskNotification()
+			finish()
+		}
 	}
 
 	private fun save(text: CharSequence?) {

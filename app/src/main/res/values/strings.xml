@@ -15,6 +15,7 @@
 	<string name="mark_done">Mark done</string>
 	<string name="edit_task">Edit task</string>
 	<string name="save">Save</string>
+	<string name="remove">Remove</string>
 	<string name="previous_month">Previous month</string>
 	<string name="next_month">Next month</string>
 	<string name="nothing_done">Nothing done on this day</string>

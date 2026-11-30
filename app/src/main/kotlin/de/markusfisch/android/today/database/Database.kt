@@ -24,9 +24,13 @@ class Database(context: Context) {
 	fun updateTaskText(id: Long, text: String): Boolean = db.update(
 		TASKS,
 		ContentValues().apply { put(TASKS_TEXT, text) },
-		"$TASKS_ID = ? AND $TASKS_DONE IS NULL",
+		"$TASKS_ID = ?",
 		arrayOf(id.toString())
 	) > 0
+
+	fun removeTask(id: Long) {
+		db.delete(TASKS, "$TASKS_ID = ?", arrayOf(id.toString()))
+	}
 
 	// Only open tasks can be marked done so a stale intent can't
 	// overwrite the original completion time.
