@@ -28,63 +28,22 @@
 	</LinearLayout>
 	<LinearLayout
 		android:layout_width="match_parent"
-		android:layout_height="wrap_content"
-		android:orientation="horizontal"
-		android:gravity="center_vertical"
-		android:paddingStart="8dp"
-		android:paddingEnd="8dp">
-		<ImageButton
-			android:id="@+id/previous_month"
-			style="?android:attr/borderlessButtonStyle"
-			android:layout_width="48dp"
-			android:layout_height="48dp"
-			android:src="@drawable/ic_previous"
-			android:contentDescription="@string/previous_month"/>
-		<TextView
-			android:id="@+id/month_title"
-			android:layout_width="0dp"
-			android:layout_height="wrap_content"
-			android:layout_weight="1"
-			android:gravity="center"
-			android:textAppearance="?android:attr/textAppearanceMedium"/>
-		<ImageButton
-			android:id="@+id/next_month"
-			style="?android:attr/borderlessButtonStyle"
-			android:layout_width="48dp"
-			android:layout_height="48dp"
-			android:src="@drawable/ic_next"
-			android:contentDescription="@string/next_month"/>
-	</LinearLayout>
-	<de.markusfisch.android.today.widget.MonthView
-		android:id="@+id/month"
-		android:layout_width="match_parent"
-		android:layout_height="wrap_content"
-		android:paddingStart="8dp"
-		android:paddingEnd="8dp"/>
-	<View
-		android:layout_width="match_parent"
-		android:layout_height="1dp"
-		android:layout_marginTop="8dp"
-		android:background="?android:attr/listDivider"/>
-	<FrameLayout
-		android:layout_width="match_parent"
 		android:layout_height="0dp"
-		android:layout_weight="1">
+		android:layout_weight="1"
+		android:orientation="horizontal">
+		<ScrollView
+			android:id="@+id/calendar_pane"
+			android:layout_width="352dp"
+			android:layout_height="match_parent"
+			android:visibility="gone"/>
 		<ListView
 			android:id="@+id/task_list"
-			android:layout_width="match_parent"
+			android:layout_width="0dp"
 			android:layout_height="match_parent"
+			android:layout_weight="1"
 			android:divider="@null"
 			android:clipToPadding="false"
 			android:paddingTop="8dp"
 			android:paddingBottom="8dp"/>
-		<TextView
-			android:id="@+id/empty"
-			android:layout_width="match_parent"
-			android:layout_height="wrap_content"
-			android:padding="@dimen/padding"
-			android:gravity="center"
-			android:alpha="0.6"
-			android:text="@string/no_tasks"/>
-	</FrameLayout>
+	</LinearLayout>
 </LinearLayout>

@@ -17,6 +17,7 @@ import android.view.ViewGroup
 import android.widget.BaseAdapter
 import android.widget.CheckBox
 import android.widget.ListView
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import de.markusfisch.android.today.R
@@ -50,17 +51,25 @@ class MainActivity : Activity() {
 		setContentView(R.layout.activity_main)
 
 		notificationsBanner = findViewById(R.id.notifications_banner)
-		monthTitle = findViewById(R.id.month_title)
-		monthView = findViewById(R.id.month)
 		val listView = findViewById<ListView>(R.id.task_list)
+		val calendarPane = findViewById<ScrollView>(R.id.calendar_pane)
+		val calendar = layoutInflater.inflate(R.layout.calendar_panel, calendarPane, false)
+		if (resources.configuration.screenWidthDp >= TWO_PANE_MIN_WIDTH_DP) {
+			calendarPane.addView(calendar)
+			calendarPane.visibility = View.VISIBLE
+		} else {
+			listView.addHeaderView(calendar, null, false)
+		}
+		monthTitle = calendar.findViewById(R.id.month_title)
+		monthView = calendar.findViewById(R.id.month)
 
 		findViewById<View>(R.id.notification_settings).setOnClickListener {
 			openNotificationSettings()
 		}
-		findViewById<View>(R.id.previous_month).setOnClickListener {
+		calendar.findViewById<View>(R.id.previous_month).setOnClickListener {
 			changeMonth(-1)
 		}
-		findViewById<View>(R.id.next_month).setOnClickListener {
+		calendar.findViewById<View>(R.id.next_month).setOnClickListener {
 			changeMonth(1)
 		}
 		monthView.onDaySelected = { selected ->
@@ -68,10 +77,9 @@ class MainActivity : Activity() {
 			updateTaskList()
 		}
 		listView.adapter = adapter
-		listView.emptyView = findViewById(R.id.empty)
-		listView.setOnItemClickListener { _, _, position, _ ->
+		listView.setOnItemClickListener { _, _, _, id ->
 			startActivity(Intent(this, EditTaskActivity::class.java)
-				.putExtra(EditTaskActivity.EXTRA_TASK_ID, adapter.getItemId(position)))
+				.putExtra(EditTaskActivity.EXTRA_TASK_ID, id))
 		}
 
 		val now = Calendar.getInstance()
@@ -291,21 +299,30 @@ class MainActivity : Activity() {
 			notifyDataSetChanged()
 		}
 
-		override fun getCount() = tasks.size
-		override fun getItem(position: Int) = tasks[position]
-		override fun getItemId(position: Int) = tasks[position].id
+		override fun getCount() = tasks.size.coerceAtLeast(1)
+		override fun getItem(position: Int) = tasks.getOrNull(position)
+		override fun getItemId(position: Int) = getItem(position)?.id ?: -1L
+		override fun areAllItemsEnabled() = false
+		override fun isEnabled(position: Int) = position in tasks.indices
+		override fun getViewTypeCount() = 2
+		override fun getItemViewType(position: Int) =
+			if (isEnabled(position)) 0 else 1
 
 		override fun getView(
 			position: Int,
 			convertView: View?,
 			parent: ViewGroup
 		): View {
+			val task = getItem(position) ?: return convertView ?: layoutInflater.inflate(
+				R.layout.item_no_tasks,
+				parent,
+				false
+			)
 			val view = convertView ?: layoutInflater.inflate(
 				R.layout.item_task,
 				parent,
 				false
 			)
-			val task = getItem(position)
 			val checkbox = view.findViewById<CheckBox>(R.id.done)
 			checkbox.setOnCheckedChangeListener(null)
 			checkbox.isChecked = task.done != null
@@ -325,6 +342,7 @@ class MainActivity : Activity() {
 	}
 
 	private companion object {
+		const val TWO_PANE_MIN_WIDTH_DP = 640
 		const val STATE_YEAR = "year"
 		const val STATE_MONTH = "month"
 		const val STATE_DAY = "day"
