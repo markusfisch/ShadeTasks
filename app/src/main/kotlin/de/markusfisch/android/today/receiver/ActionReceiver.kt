@@ -11,29 +11,32 @@ import de.markusfisch.android.today.notification.postTaskNotification
 
 class ActionReceiver : BroadcastReceiver() {
 	override fun onReceive(context: Context, intent: Intent?) {
-		when (intent?.action) {
+		val changed = when (intent?.action) {
 			ACTION_DONE -> {
 				val id = intent.getLongExtra(EXTRA_TASK_ID, 0L)
-				if (id > 0L) {
-					db.markDone(id)
-				}
+				id > 0L && db.markDone(id)
 			}
 
 			ACTION_ADD -> {
 				val text = RemoteInput.getResultsFromIntent(intent)
 					?.getCharSequence(KEY_TASK_TEXT)
-				normalizeTaskText(text)?.let { db.insertTask(it) }
+				normalizeTaskText(text)?.let { db.insertTask(it) > 0L } ?: false
 			}
 
-			ACTION_RESTORE -> Unit
+			ACTION_RESTORE -> false
 			else -> return
 		}
 		// Always re-post: this updates the list, clears the inline
 		// reply spinner and restores a dismissed notification.
 		context.postTaskNotification()
+		if (changed) {
+			taskChangeListeners.toList().forEach { it() }
+		}
 	}
 
 	companion object {
+		internal val taskChangeListeners = mutableSetOf<() -> Unit>()
+
 		const val ACTION_DONE = "de.markusfisch.android.today.DONE"
 		const val ACTION_ADD = "de.markusfisch.android.today.ADD"
 		const val ACTION_RESTORE = "de.markusfisch.android.today.RESTORE"

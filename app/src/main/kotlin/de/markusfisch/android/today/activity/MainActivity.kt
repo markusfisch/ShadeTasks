@@ -15,6 +15,7 @@ import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
+import android.widget.CheckBox
 import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
@@ -25,6 +26,7 @@ import de.markusfisch.android.today.database.dayOfMonth
 import de.markusfisch.android.today.database.monthStart
 import de.markusfisch.android.today.notification.areTaskNotificationsEnabled
 import de.markusfisch.android.today.notification.postTaskNotification
+import de.markusfisch.android.today.receiver.ActionReceiver
 import de.markusfisch.android.today.widget.MonthView
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -32,7 +34,8 @@ import java.util.Date
 import java.util.Locale
 
 class MainActivity : Activity() {
-	private val adapter = DoneAdapter()
+	private val adapter = TaskAdapter()
+	private val onNotificationTasksChanged: () -> Unit = { updateCalendar() }
 
 	private lateinit var notificationsBanner: View
 	private lateinit var monthTitle: TextView
@@ -49,7 +52,7 @@ class MainActivity : Activity() {
 		notificationsBanner = findViewById(R.id.notifications_banner)
 		monthTitle = findViewById(R.id.month_title)
 		monthView = findViewById(R.id.month)
-		val listView = findViewById<ListView>(R.id.done_list)
+		val listView = findViewById<ListView>(R.id.task_list)
 
 		findViewById<View>(R.id.notification_settings).setOnClickListener {
 			openNotificationSettings()
@@ -62,17 +65,13 @@ class MainActivity : Activity() {
 		}
 		monthView.onDaySelected = { selected ->
 			day = selected
-			updateDoneList()
+			updateTaskList()
 		}
 		listView.adapter = adapter
 		listView.emptyView = findViewById(R.id.empty)
 		listView.setOnItemClickListener { _, _, position, _ ->
 			startActivity(Intent(this, EditTaskActivity::class.java)
 				.putExtra(EditTaskActivity.EXTRA_TASK_ID, adapter.getItemId(position)))
-		}
-		listView.setOnItemLongClickListener { _, _, position, _ ->
-			askToReopen(adapter.getItem(position))
-			true
 		}
 
 		val now = Calendar.getInstance()
@@ -85,6 +84,11 @@ class MainActivity : Activity() {
 		}
 	}
 
+	override fun onStart() {
+		super.onStart()
+		ActionReceiver.taskChangeListeners.add(onNotificationTasksChanged)
+	}
+
 	override fun onResume() {
 		super.onResume()
 		postTaskNotification()
@@ -92,6 +96,11 @@ class MainActivity : Activity() {
 			areTaskNotificationsEnabled()
 		) View.GONE else View.VISIBLE
 		updateCalendar()
+	}
+
+	override fun onStop() {
+		ActionReceiver.taskChangeListeners.remove(onNotificationTasksChanged)
+		super.onStop()
 	}
 
 	override fun onSaveInstanceState(outState: Bundle) {
@@ -161,29 +170,26 @@ class MainActivity : Activity() {
 				.map { dayOfMonth(it) }
 				.toSet()
 		)
-		updateDoneList()
+		updateTaskList()
 	}
 
-	private fun updateDoneList() {
+	private fun updateTaskList() {
 		val cal = Calendar.getInstance()
 		cal.clear()
 		cal.set(year, month, day)
 		val from = cal.timeInMillis
 		cal.add(Calendar.DAY_OF_MONTH, 1)
-		adapter.setTasks(db.getDoneTasks(from, cal.timeInMillis))
+		adapter.setTasks(db.getTasksForDay(from, cal.timeInMillis))
 	}
 
-	private fun askToReopen(task: Task) {
-		AlertDialog.Builder(this)
-			.setTitle(R.string.reopen_task)
-			.setMessage(task.text)
-			.setPositiveButton(R.string.reopen) { _, _ ->
-				db.reopen(task.id)
-				postTaskNotification()
-				updateCalendar()
-			}
-			.setNegativeButton(android.R.string.cancel, null)
-			.show()
+	private fun setTaskDone(task: Task, done: Boolean) {
+		if (done) {
+			db.markDone(task.id)
+		} else {
+			db.reopen(task.id)
+		}
+		postTaskNotification()
+		updateCalendar()
 	}
 
 	private fun startExport() {
@@ -277,7 +283,7 @@ class MainActivity : Activity() {
 		Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
 	}
 
-	private inner class DoneAdapter : BaseAdapter() {
+	private inner class TaskAdapter : BaseAdapter() {
 		private var tasks: List<Task> = emptyList()
 
 		fun setTasks(tasks: List<Task>) {
@@ -295,14 +301,24 @@ class MainActivity : Activity() {
 			parent: ViewGroup
 		): View {
 			val view = convertView ?: layoutInflater.inflate(
-				R.layout.item_done_task,
+				R.layout.item_task,
 				parent,
 				false
 			)
-			val task = tasks[position]
-			view.findViewById<TextView>(R.id.time).text =
+			val task = getItem(position)
+			val checkbox = view.findViewById<CheckBox>(R.id.done)
+			checkbox.setOnCheckedChangeListener(null)
+			checkbox.isChecked = task.done != null
+			checkbox.contentDescription = task.text
+			checkbox.setOnCheckedChangeListener { _, checked ->
+				setTaskDone(task, checked)
+			}
+			val timeView = view.findViewById<TextView>(R.id.time)
+			timeView.text = task.done?.let {
 				DateFormat.getTimeFormat(this@MainActivity)
-					.format(Date(task.done ?: 0L))
+					.format(Date(it))
+			}
+			timeView.visibility = if (task.done == null) View.GONE else View.VISIBLE
 			view.findViewById<TextView>(R.id.text).text = task.text
 			return view
 		}

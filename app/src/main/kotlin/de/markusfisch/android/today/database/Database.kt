@@ -74,11 +74,11 @@ class Database(context: Context) {
 		null
 	).use { it.toTasks() }
 
-	// Tasks done in [from, to), oldest first.
-	fun getDoneTasks(from: Long, to: Long): List<Task> = db.rawQuery(
+	fun getTasksForDay(from: Long, to: Long): List<Task> = db.rawQuery(
 		"""SELECT * FROM $TASKS
-			WHERE $TASKS_DONE >= ? AND $TASKS_DONE < ?
-			ORDER BY $TASKS_DONE""",
+			WHERE ($TASKS_DONE >= ?1 AND $TASKS_DONE < ?2)
+				OR ($TASKS_DONE IS NULL AND $TASKS_CREATED >= ?1 AND $TASKS_CREATED < ?2)
+			ORDER BY $TASKS_DONE, $TASKS_CREATED DESC, $TASKS_ID DESC""",
 		arrayOf(from.toString(), to.toString())
 	).use { it.toTasks() }
 

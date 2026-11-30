@@ -7,6 +7,11 @@
 	android:gravity="center_vertical"
 	android:paddingStart="@dimen/padding"
 	android:paddingEnd="@dimen/padding">
+	<CheckBox
+		android:id="@+id/done"
+		android:layout_width="48dp"
+		android:layout_height="48dp"
+		android:focusable="false"/>
 	<TextView
 		android:id="@+id/time"
 		android:layout_width="64dp"
