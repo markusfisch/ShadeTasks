@@ -1,0 +1,19 @@
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+	<item android:state_selected="true">
+		<inset android:inset="2dp">
+			<shape android:shape="rectangle">
+				<corners android:radius="8dp"/>
+				<solid android:color="#551c9bbf"/>
+			</shape>
+		</inset>
+	</item>
+	<item android:state_pressed="true">
+		<inset android:inset="2dp">
+			<shape android:shape="rectangle">
+				<corners android:radius="8dp"/>
+				<solid android:color="#33808080"/>
+			</shape>
+		</inset>
+	</item>
+	<item android:drawable="@android:color/transparent"/>
+</selector>

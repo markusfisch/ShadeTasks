@@ -1,0 +1,9 @@
+<resources>
+	<style name="AppTheme" parent="android:Theme.DeviceDefault">
+		<item name="android:colorAccent">@color/accent</item>
+		<item name="android:colorPrimary">@color/accent</item>
+	</style>
+	<style name="DialogTheme" parent="android:Theme.DeviceDefault.Dialog">
+		<item name="android:colorAccent">@color/accent</item>
+	</style>
+</resources>

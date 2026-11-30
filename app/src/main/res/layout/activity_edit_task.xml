@@ -1,0 +1,35 @@
+<LinearLayout
+	xmlns:android="http://schemas.android.com/apk/res/android"
+	android:layout_width="match_parent"
+	android:layout_height="wrap_content"
+	android:minWidth="280dp"
+	android:orientation="vertical"
+	android:padding="@dimen/padding">
+	<EditText
+		android:id="@+id/text"
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:imeOptions="actionDone"
+		android:inputType="textCapSentences|textAutoCorrect"
+		android:importantForAutofill="no"
+		android:hint="@string/new_task"/>
+	<LinearLayout
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:layout_marginTop="8dp"
+		android:orientation="horizontal"
+		android:gravity="end">
+		<Button
+			android:id="@+id/cancel"
+			style="?android:attr/borderlessButtonStyle"
+			android:layout_width="wrap_content"
+			android:layout_height="wrap_content"
+			android:text="@android:string/cancel"/>
+		<Button
+			android:id="@+id/save"
+			style="?android:attr/borderlessButtonStyle"
+			android:layout_width="wrap_content"
+			android:layout_height="wrap_content"
+			android:text="@string/save"/>
+	</LinearLayout>
+</LinearLayout>

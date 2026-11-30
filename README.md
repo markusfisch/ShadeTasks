@@ -1,0 +1,13 @@
+# Today
+
+Shows your open tasks in a permanent notification.
+
+Check off a task right in the notification and it disappears. Add new
+tasks with the inline reply of the notification. Tap the text of a task
+to edit it.
+
+The app itself is just a calendar of the tasks you've completed.
+Long press a completed task to reopen it.
+
+No account, no cloud, no internet permission.
+This is a "scratch your own itch" app.

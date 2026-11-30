@@ -1,0 +1,53 @@
+apply plugin: 'com.android.application'
+
+android {
+	namespace 'de.markusfisch.android.today'
+	compileSdkVersion sdk_version
+
+	defaultConfig {
+		minSdkVersion 24
+		targetSdkVersion sdk_version
+
+		versionCode 1
+		versionName '0.1.0'
+
+		manifestPlaceholders = [appName: '@string/app_name']
+	}
+
+	signingConfigs {
+		release {
+			keyAlias System.getenv('ANDROID_KEY_ALIAS')
+			keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+			storePassword System.getenv('ANDROID_STORE_PASSWORD')
+			def filePath = System.getenv('ANDROID_KEYFILE')
+			storeFile filePath ? file(filePath) : null
+		}
+	}
+
+	sourceSets {
+		main.java.srcDirs += 'src/main/kotlin'
+		test.java.srcDirs += 'src/test/kotlin'
+	}
+
+	buildTypes {
+		debug {
+			applicationIdSuffix '.debug'
+			manifestPlaceholders = [appName: 'DEBUG Today']
+		}
+
+		release {
+			minifyEnabled true
+			shrinkResources true
+			signingConfig signingConfigs.release
+		}
+	}
+
+	compileOptions {
+		sourceCompatibility = JavaVersion.VERSION_17
+		targetCompatibility = JavaVersion.VERSION_17
+	}
+}
+
+dependencies {
+	testImplementation "junit:junit:4.13.2"
+}

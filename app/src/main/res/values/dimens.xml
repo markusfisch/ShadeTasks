@@ -1,0 +1,4 @@
+<resources>
+	<dimen name="day_height">44dp</dimen>
+	<dimen name="padding">16dp</dimen>
+</resources>

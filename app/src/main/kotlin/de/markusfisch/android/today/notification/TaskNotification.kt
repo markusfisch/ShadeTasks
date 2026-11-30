@@ -1,0 +1,212 @@
+package de.markusfisch.android.today.notification
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.RemoteInput
+import android.content.Context
+import android.content.Intent
+import android.graphics.drawable.Icon
+import android.os.Build
+import android.view.View
+import android.widget.RemoteViews
+import de.markusfisch.android.today.R
+import de.markusfisch.android.today.activity.EditTaskActivity
+import de.markusfisch.android.today.activity.MainActivity
+import de.markusfisch.android.today.app.db
+import de.markusfisch.android.today.database.Task
+import de.markusfisch.android.today.receiver.ActionReceiver
+
+// Custom notification views are limited in height, so only this many
+// tasks fit.
+const val MAX_VISIBLE_TASKS = 5
+const val KEY_TASK_TEXT = "task_text"
+
+private const val CHANNEL_TASKS = "tasks"
+private const val NOTIFICATION_ID = 1
+
+// Request codes need to be unique per PendingIntent so that one
+// doesn't replace another.
+private const val REQUEST_OPEN = 1
+private const val REQUEST_ADD = 2
+private const val REQUEST_RESTORE = 3
+private const val REQUEST_DONE_BASE = 1000
+private const val REQUEST_EDIT_BASE = 2000
+
+fun Context.postTaskNotification() {
+	val nm = getSystemService(NotificationManager::class.java)
+	if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+		createChannel(nm)
+	}
+	try {
+		nm.notify(NOTIFICATION_ID, buildTaskNotification())
+	} catch (_: SecurityException) {
+		// POST_NOTIFICATIONS wasn't granted.
+	}
+}
+
+fun Context.areTaskNotificationsEnabled(): Boolean {
+	val nm = getSystemService(NotificationManager::class.java)
+	if (!nm.areNotificationsEnabled()) {
+		return false
+	}
+	if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+		val channel = nm.getNotificationChannel(CHANNEL_TASKS)
+		if (channel?.importance == NotificationManager.IMPORTANCE_NONE) {
+			return false
+		}
+	}
+	return true
+}
+
+private fun Context.buildTaskNotification(): Notification {
+	val openCount = db.countOpenTasks()
+	val tasks = db.getOpenTasks(MAX_VISIBLE_TASKS)
+
+	val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+		Notification.Builder(this, CHANNEL_TASKS)
+	} else {
+		@Suppress("DEPRECATION")
+		Notification.Builder(this).setPriority(Notification.PRIORITY_LOW)
+	}
+	builder.setSmallIcon(R.drawable.ic_notify)
+		.setOngoing(true)
+		.setOnlyAlertOnce(true)
+		.setShowWhen(false)
+		.setVisibility(Notification.VISIBILITY_SECRET)
+		.setContentTitle(
+			if (openCount > 0) {
+				resources.getQuantityString(
+					R.plurals.open_tasks,
+					openCount,
+					openCount
+				)
+			} else {
+				getString(R.string.nothing_to_do)
+			}
+		)
+		.setContentIntent(
+			PendingIntent.getActivity(
+				this,
+				REQUEST_OPEN,
+				Intent(this, MainActivity::class.java),
+				PendingIntent.FLAG_IMMUTABLE or
+						PendingIntent.FLAG_UPDATE_CURRENT
+			)
+		)
+		.setDeleteIntent(
+			actionPendingIntent(
+				ActionReceiver.ACTION_RESTORE,
+				REQUEST_RESTORE
+			)
+		)
+		.addAction(buildAddAction())
+		.setStyle(Notification.DecoratedCustomViewStyle())
+		.setCustomBigContentView(buildTaskList(tasks, openCount))
+	tasks.firstOrNull()?.let { builder.setContentText(it.text) }
+	return builder.build()
+}
+
+private fun Context.buildAddAction(): Notification.Action {
+	val remoteInput = RemoteInput.Builder(KEY_TASK_TEXT)
+		.setLabel(getString(R.string.new_task))
+		.build()
+	// RemoteInput requires a mutable PendingIntent.
+	val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+				PendingIntent.FLAG_MUTABLE
+			} else 0
+	val pendingIntent = PendingIntent.getBroadcast(
+		this,
+		REQUEST_ADD,
+		Intent(this, ActionReceiver::class.java)
+			.setAction(ActionReceiver.ACTION_ADD),
+		flags
+	)
+	return Notification.Action.Builder(
+		Icon.createWithResource(this, R.drawable.ic_add),
+		getString(R.string.add),
+		pendingIntent
+	).addRemoteInput(remoteInput).build()
+}
+
+private fun Context.buildTaskList(
+	tasks: List<Task>,
+	openCount: Int
+): RemoteViews {
+	val views = RemoteViews(packageName, R.layout.notification_tasks)
+	views.removeAllViews(R.id.tasks)
+	tasks.forEachIndexed { index, task ->
+		val row = RemoteViews(packageName, R.layout.notification_task)
+		row.setTextViewText(R.id.text, task.text)
+		row.setOnClickPendingIntent(
+			R.id.check,
+			actionPendingIntent(
+				ActionReceiver.ACTION_DONE,
+				REQUEST_DONE_BASE + index,
+				task.id
+			)
+		)
+		row.setOnClickPendingIntent(
+			R.id.text,
+			PendingIntent.getActivity(
+				this,
+				REQUEST_EDIT_BASE + index,
+				Intent(this, EditTaskActivity::class.java)
+					.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+					.putExtra(EditTaskActivity.EXTRA_TASK_ID, task.id),
+				PendingIntent.FLAG_IMMUTABLE or
+						PendingIntent.FLAG_UPDATE_CURRENT
+			)
+		)
+		views.addView(R.id.tasks, row)
+	}
+	views.setViewVisibility(
+		R.id.empty,
+		if (tasks.isEmpty()) View.VISIBLE else View.GONE
+	)
+	val more = openCount - tasks.size
+	if (more > 0) {
+		views.setTextViewText(
+			R.id.more,
+			resources.getQuantityString(R.plurals.more, more, more)
+		)
+		views.setViewVisibility(R.id.more, View.VISIBLE)
+	} else {
+		views.setViewVisibility(R.id.more, View.GONE)
+	}
+	return views
+}
+
+private fun Context.actionPendingIntent(
+	action: String,
+	requestCode: Int,
+	taskId: Long = 0L
+): PendingIntent = PendingIntent.getBroadcast(
+	this,
+	requestCode,
+	Intent(this, ActionReceiver::class.java)
+		.setAction(action)
+		.putExtra(ActionReceiver.EXTRA_TASK_ID, taskId),
+	PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+)
+
+private fun Context.createChannel(nm: NotificationManager) {
+	if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+		nm.getNotificationChannel(CHANNEL_TASKS) != null
+	) {
+		return
+	}
+	val channel = NotificationChannel(
+		CHANNEL_TASKS,
+		getString(R.string.channel_tasks),
+		NotificationManager.IMPORTANCE_LOW
+	)
+	channel.lockscreenVisibility = Notification.VISIBILITY_SECRET
+	channel.setSound(null, null)
+	channel.setShowBadge(false)
+	channel.enableLights(false)
+	channel.enableVibration(false)
+	nm.createNotificationChannel(channel)
+}
