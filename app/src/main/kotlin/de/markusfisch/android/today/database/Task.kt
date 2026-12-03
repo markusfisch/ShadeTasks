@@ -7,5 +7,6 @@ data class Task(
 	val done: Long?,
 	val recurrence: Recurrence = Recurrence.NONE,
 	val startDate: Long? = null,
-	val dueDate: Long? = null
+	val dueDate: Long? = null,
+	val planned: Boolean = false
 )

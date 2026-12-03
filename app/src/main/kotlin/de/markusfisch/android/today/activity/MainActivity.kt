@@ -342,16 +342,18 @@ class MainActivity : Activity() {
 			val checkbox = view.findViewById<CheckBox>(R.id.done)
 			checkbox.setOnCheckedChangeListener(null)
 			checkbox.isChecked = task.done != null
+			checkbox.isEnabled = !task.planned
 			checkbox.contentDescription = task.text
 			checkbox.setOnCheckedChangeListener { _, checked ->
 				setTaskDone(task, checked)
 			}
 			val timeView = view.findViewById<TextView>(R.id.time)
-			timeView.text = task.done?.let {
+			val status = if (task.planned) getString(R.string.planned) else task.done?.let {
 				DateFormat.getTimeFormat(this@MainActivity)
 					.format(Date(it))
 			}
-			timeView.visibility = if (task.done == null) View.GONE else View.VISIBLE
+			timeView.text = status
+			timeView.visibility = if (status == null) View.GONE else View.VISIBLE
 			view.findViewById<TextView>(R.id.text).text = task.text
 			return view
 		}

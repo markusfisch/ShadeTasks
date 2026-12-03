@@ -91,10 +91,12 @@ class Database(context: Context) {
 		if (it.moveToFirst()) it.toTask() else null
 	}
 
-	fun getOpenTasks(now: Long = System.currentTimeMillis()): List<Task> =
-		getOpenTasksForDate(localDate(now), today = true)
+	fun getOpenTasks(now: Long = System.currentTimeMillis()): List<Task> {
+		val today = localDate(now)
+		return getOpenTasksForDate(today, today)
+	}
 
-	private fun getOpenTasksForDate(date: Long, today: Boolean): List<Task> =
+	private fun getOpenTasksForDate(date: Long, today: Long): List<Task> =
 		db.rawQuery(
 			"""SELECT t.*, (
 				SELECT MAX(c.$COMPLETION_DUE) FROM $COMPLETIONS c
@@ -111,13 +113,15 @@ class Database(context: Context) {
 			while (cursor.moveToNext()) {
 				val task = cursor.toTask()
 				if (task.recurrence == Recurrence.NONE) {
-					if (today || localDate(task.created) == date) tasks.add(task)
+					if (date == today || (date < today && localDate(task.created) == date)) {
+						tasks.add(task)
+					}
 				} else {
 					val due = task.dueOnOrBefore(date) ?: continue
-					if ((today || due == date) &&
+					if ((date == today || due == date) &&
 						(cursor.isNull(completed) || cursor.getLong(completed) < due)
 					) {
-						tasks.add(task.copy(done = null, dueDate = due))
+						tasks.add(task.copy(done = null, dueDate = due, planned = date > today))
 					}
 				}
 			}
@@ -131,7 +135,7 @@ class Database(context: Context) {
 	): List<Task> {
 		val day = localDate(from)
 		val today = localDate(now)
-		val open = if (day > today) emptyList() else getOpenTasksForDate(day, day == today)
+		val open = getOpenTasksForDate(day, today)
 		val done = db.rawQuery(
 			"""SELECT t.*, t.$TASKS_DONE AS completed_at, NULL AS occurrence
 				FROM $TASKS t WHERE t.$TASKS_DONE >= ?1 AND t.$TASKS_DONE < ?2
