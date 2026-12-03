@@ -8,6 +8,7 @@ import de.markusfisch.android.today.app.db
 import de.markusfisch.android.today.database.normalizeTaskText
 import de.markusfisch.android.today.notification.KEY_TASK_TEXT
 import de.markusfisch.android.today.notification.postTaskNotification
+import de.markusfisch.android.today.notification.showTaskCompletion
 
 class ActionReceiver : BroadcastReceiver() {
 	override fun onReceive(context: Context, intent: Intent?) {
@@ -15,7 +16,15 @@ class ActionReceiver : BroadcastReceiver() {
 			ACTION_DONE -> {
 				val id = intent.getLongExtra(EXTRA_TASK_ID, 0L)
 				val dueDate = intent.getLongExtra(EXTRA_DUE_DATE, Long.MIN_VALUE)
-				id > 0L && db.markDone(id, dueDate.takeUnless { it == Long.MIN_VALUE })
+					.takeUnless { it == Long.MIN_VALUE }
+				val task = if (id > 0L) db.getTask(id) else null
+				if (task != null && db.markDone(id, dueDate)) {
+					val pending = goAsync()
+					context.showTaskCompletion(task.copy(dueDate = dueDate)) { pending.finish() }
+					dispatchTaskChange()
+					return
+				}
+				false
 			}
 
 			ACTION_ADD -> {

@@ -21,6 +21,7 @@
 		<item>Monthly</item>
 	</string-array>
 	<string name="mark_done">Mark done</string>
+	<string name="task_completed">Completed</string>
 	<string name="edit_task">Edit task</string>
 	<string name="save">Save</string>
 	<string name="remove">Remove</string>
