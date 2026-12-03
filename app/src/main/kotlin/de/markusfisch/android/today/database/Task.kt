@@ -4,5 +4,8 @@ data class Task(
 	val id: Long,
 	val text: String,
 	val created: Long,
-	val done: Long?
+	val done: Long?,
+	val recurrence: Recurrence = Recurrence.NONE,
+	val startDate: Long? = null,
+	val dueDate: Long? = null
 )

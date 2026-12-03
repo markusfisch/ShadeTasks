@@ -45,6 +45,7 @@ class MainActivity : Activity() {
 	private var year = 0
 	private var month = 0
 	private var day = 0
+	private var lastToday = Calendar.getInstance()
 
 	override fun onCreate(state: Bundle?) {
 		super.onCreate(state)
@@ -125,6 +126,11 @@ class MainActivity : Activity() {
 
 	override fun onOptionsItemSelected(item: MenuItem): Boolean =
 		when (item.itemId) {
+			R.id.add_task -> {
+				startActivity(Intent(this, EditTaskActivity::class.java))
+				true
+			}
+
 			R.id.export_tasks -> {
 				startExport()
 				true
@@ -167,6 +173,16 @@ class MainActivity : Activity() {
 	}
 
 	private fun updateCalendar() {
+		val today = Calendar.getInstance()
+		if (year == lastToday.get(Calendar.YEAR) &&
+			month == lastToday.get(Calendar.MONTH) &&
+			day == lastToday.get(Calendar.DAY_OF_MONTH)
+		) {
+			year = today.get(Calendar.YEAR)
+			month = today.get(Calendar.MONTH)
+			day = today.get(Calendar.DAY_OF_MONTH)
+		}
+		lastToday = today
 		val from = monthStart(year, month)
 		monthTitle.text = DateFormat.format(
 			DateFormat.getBestDateTimePattern(Locale.getDefault(), "MMMMyyyy"),
@@ -192,9 +208,9 @@ class MainActivity : Activity() {
 
 	private fun setTaskDone(task: Task, done: Boolean) {
 		if (done) {
-			db.markDone(task.id)
+			db.markDone(task.id, task.dueDate)
 		} else {
-			db.reopen(task.id)
+			db.reopen(task.id, task.dueDate)
 		}
 		postTaskNotification()
 		updateCalendar()

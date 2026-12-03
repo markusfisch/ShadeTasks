@@ -15,41 +15,74 @@ class Database(context: Context) {
 
 	fun insertTask(
 		text: String,
-		now: Long = System.currentTimeMillis()
+		now: Long = System.currentTimeMillis(),
+		recurrence: Recurrence = Recurrence.NONE
 	): Long = db.insert(TASKS, null, ContentValues().apply {
 		put(TASKS_TEXT, text)
 		put(TASKS_CREATED, now)
+		putRecurrence(recurrence, localDate(now))
 	})
 
-	fun updateTaskText(id: Long, text: String): Boolean = db.update(
-		TASKS,
-		ContentValues().apply { put(TASKS_TEXT, text) },
-		"$TASKS_ID = ?",
-		arrayOf(id.toString())
-	) > 0
+	fun updateTask(id: Long, text: String, recurrence: Recurrence): Boolean {
+		val task = getTask(id) ?: return false
+		return db.update(
+			TASKS,
+			ContentValues().apply {
+				put(TASKS_TEXT, text)
+				if (task.recurrence != recurrence) {
+					putRecurrence(recurrence, localDate(System.currentTimeMillis()))
+				}
+			},
+			"$TASKS_ID = ?",
+			arrayOf(id.toString())
+		) > 0
+	}
 
 	fun removeTask(id: Long) {
 		db.delete(TASKS, "$TASKS_ID = ?", arrayOf(id.toString()))
 	}
 
-	// Only open tasks can be marked done so a stale intent can't
-	// overwrite the original completion time.
 	fun markDone(
 		id: Long,
+		dueDate: Long? = null,
 		now: Long = System.currentTimeMillis()
-	): Boolean = db.update(
-		TASKS,
-		ContentValues().apply { put(TASKS_DONE, now) },
-		"$TASKS_ID = ? AND $TASKS_DONE IS NULL",
-		arrayOf(id.toString())
-	) > 0
+	): Boolean {
+		if (dueDate != null) {
+			val task = getTask(id) ?: return false
+			if (dueDate > localDate(now) || task.dueOnOrBefore(dueDate) != dueDate) {
+				return false
+			}
+			return db.insertWithOnConflict(
+				COMPLETIONS, null, ContentValues().apply {
+					put(COMPLETION_TASK, id)
+					put(COMPLETION_DUE, dueDate)
+					put(TASKS_DONE, now)
+				}, SQLiteDatabase.CONFLICT_IGNORE
+			) != -1L
+		}
+		return db.update(
+			TASKS,
+			ContentValues().apply { put(TASKS_DONE, now) },
+			"$TASKS_ID = ? AND $TASKS_DONE IS NULL AND $TASKS_REPEAT = 'NONE'",
+			arrayOf(id.toString())
+		) > 0
+	}
 
-	fun reopen(id: Long): Boolean = db.update(
-		TASKS,
-		ContentValues().apply { putNull(TASKS_DONE) },
-		"$TASKS_ID = ?",
-		arrayOf(id.toString())
-	) > 0
+	fun reopen(id: Long, dueDate: Long?): Boolean {
+		if (dueDate != null) {
+			return db.delete(
+				COMPLETIONS,
+				"$COMPLETION_TASK = ? AND $COMPLETION_DUE = ?",
+				arrayOf(id.toString(), dueDate.toString())
+			) > 0
+		}
+		return db.update(
+			TASKS,
+			ContentValues().apply { putNull(TASKS_DONE) },
+			"$TASKS_ID = ?",
+			arrayOf(id.toString())
+		) > 0
+	}
 
 	fun getTask(id: Long): Task? = db.rawQuery(
 		"SELECT * FROM $TASKS WHERE $TASKS_ID = ?",
@@ -58,39 +91,80 @@ class Database(context: Context) {
 		if (it.moveToFirst()) it.toTask() else null
 	}
 
-	fun countOpenTasks(): Int = db.rawQuery(
-		"SELECT COUNT(*) FROM $TASKS WHERE $TASKS_DONE IS NULL",
-		null
-	).use {
-		if (it.moveToFirst()) it.getInt(0) else 0
+	fun getOpenTasks(now: Long = System.currentTimeMillis()): List<Task> =
+		getOpenTasksForDate(localDate(now), today = true)
+
+	private fun getOpenTasksForDate(date: Long, today: Boolean): List<Task> =
+		db.rawQuery(
+			"""SELECT t.*, (
+				SELECT MAX(c.$COMPLETION_DUE) FROM $COMPLETIONS c
+				WHERE c.$COMPLETION_TASK = t.$TASKS_ID
+					AND c.$COMPLETION_DUE <= ?
+			) AS completed_due
+			FROM $TASKS t
+			WHERE t.$TASKS_DONE IS NULL OR t.$TASKS_REPEAT != 'NONE'
+			ORDER BY t.$TASKS_CREATED DESC, t.$TASKS_ID DESC""",
+			arrayOf(date.toString())
+		).use { cursor ->
+			val tasks = ArrayList<Task>()
+			val completed = cursor.getColumnIndexOrThrow("completed_due")
+			while (cursor.moveToNext()) {
+				val task = cursor.toTask()
+				if (task.recurrence == Recurrence.NONE) {
+					if (today || localDate(task.created) == date) tasks.add(task)
+				} else {
+					val due = task.dueOnOrBefore(date) ?: continue
+					if ((today || due == date) &&
+						(cursor.isNull(completed) || cursor.getLong(completed) < due)
+					) {
+						tasks.add(task.copy(done = null, dueDate = due))
+					}
+				}
+			}
+			tasks
+		}
+
+	fun getTasksForDay(
+		from: Long,
+		to: Long,
+		now: Long = System.currentTimeMillis()
+	): List<Task> {
+		val day = localDate(from)
+		val today = localDate(now)
+		val open = if (day > today) emptyList() else getOpenTasksForDate(day, day == today)
+		val done = db.rawQuery(
+			"""SELECT t.*, t.$TASKS_DONE AS completed_at, NULL AS occurrence
+				FROM $TASKS t WHERE t.$TASKS_DONE >= ?1 AND t.$TASKS_DONE < ?2
+				UNION ALL
+				SELECT t.*, c.$TASKS_DONE, c.$COMPLETION_DUE
+				FROM $COMPLETIONS c JOIN $TASKS t ON t.$TASKS_ID = c.$COMPLETION_TASK
+				WHERE c.$TASKS_DONE >= ?1 AND c.$TASKS_DONE < ?2
+				ORDER BY completed_at, $TASKS_CREATED DESC, $TASKS_ID DESC""",
+			arrayOf(from.toString(), to.toString())
+		).use { cursor ->
+			val tasks = ArrayList<Task>()
+			val completedAt = cursor.getColumnIndexOrThrow("completed_at")
+			val occurrence = cursor.getColumnIndexOrThrow("occurrence")
+			while (cursor.moveToNext()) {
+				tasks.add(cursor.toTask().copy(
+					done = cursor.getLong(completedAt),
+					dueDate = cursor.longOrNull(occurrence)
+				))
+			}
+			tasks
+		}
+		return open + done
 	}
-
-	// Newest first.
-	fun getOpenTasks(limit: Int): List<Task> = db.rawQuery(
-		"""SELECT * FROM $TASKS
-			WHERE $TASKS_DONE IS NULL
-			ORDER BY $TASKS_CREATED DESC, $TASKS_ID DESC
-			LIMIT $limit""",
-		null
-	).use { it.toTasks() }
-
-	fun getTasksForDay(from: Long, to: Long): List<Task> = db.rawQuery(
-		"""SELECT * FROM $TASKS
-			WHERE ($TASKS_DONE >= ?1 AND $TASKS_DONE < ?2)
-				OR ($TASKS_DONE IS NULL AND $TASKS_CREATED >= ?1 AND $TASKS_CREATED < ?2)
-			ORDER BY $TASKS_DONE, $TASKS_CREATED DESC, $TASKS_ID DESC""",
-		arrayOf(from.toString(), to.toString())
-	).use { it.toTasks() }
 
 	fun getDoneTimestamps(from: Long, to: Long): List<Long> = db.rawQuery(
 		"""SELECT $TASKS_DONE FROM $TASKS
-			WHERE $TASKS_DONE >= ? AND $TASKS_DONE < ?""",
+			WHERE $TASKS_DONE >= ?1 AND $TASKS_DONE < ?2
+			UNION ALL SELECT $TASKS_DONE FROM $COMPLETIONS
+			WHERE $TASKS_DONE >= ?1 AND $TASKS_DONE < ?2""",
 		arrayOf(from.toString(), to.toString())
 	).use {
 		val list = ArrayList<Long>()
-		while (it.moveToNext()) {
-			list.add(it.getLong(0))
-		}
+		while (it.moveToNext()) list.add(it.getLong(0))
 		list
 	}
 
@@ -101,18 +175,11 @@ class Database(context: Context) {
 		try {
 			file.delete()
 			SQLiteDatabase.openOrCreateDatabase(file, null).use { dst ->
+				dst.setForeignKeyConstraintsEnabled(true)
 				dst.createTasks()
-				dst.beginTransaction()
-				try {
-					db.rawQuery("SELECT * FROM $TASKS", null).use {
-						while (it.moveToNext()) {
-							dst.insert(TASKS, null, it.toContentValues())
-						}
-					}
-					dst.setTransactionSuccessful()
-				} finally {
-					dst.endTransaction()
-				}
+				dst.createCompletions()
+				dst.version = SCHEMA_VERSION
+				dst.replaceTasksFrom(db)
 			}
 			file.inputStream().use { it.copyTo(out) }
 		} finally {
@@ -136,35 +203,10 @@ class Database(context: Context) {
 			} catch (_: Exception) {
 				return false
 			}
-			src.use {
-				val rows = try {
-					src.rawQuery(
-						"""SELECT $TASKS_ID, $TASKS_TEXT, $TASKS_CREATED,
-							$TASKS_DONE FROM $TASKS""",
-						null
-					).use { c ->
-						val list = ArrayList<ContentValues>()
-						while (c.moveToNext()) {
-							val text = normalizeTaskText(
-								c.getString(1)
-							) ?: continue
-							list.add(c.toContentValues().apply {
-								put(TASKS_TEXT, text)
-							})
-						}
-						list
-					}
-				} catch (_: Exception) {
-					return false
-				}
-				db.beginTransaction()
-				try {
-					db.delete(TASKS, null, null)
-					rows.forEach { db.insert(TASKS, null, it) }
-					db.setTransactionSuccessful()
-				} finally {
-					db.endTransaction()
-				}
+			try {
+				src.use { db.replaceTasksFrom(it) }
+			} catch (_: Exception) {
+				return false
 			}
 			return true
 		} finally {
@@ -172,20 +214,67 @@ class Database(context: Context) {
 		}
 	}
 
+	private fun SQLiteDatabase.replaceTasksFrom(source: SQLiteDatabase) {
+		require(source.version in 0..SCHEMA_VERSION)
+		val hasRecurrence = source.version >= SCHEMA_VERSION
+		beginTransaction()
+		try {
+			delete(TASKS, null, null)
+			source.rawQuery("SELECT * FROM $TASKS", null).use { cursor ->
+				while (cursor.moveToNext()) {
+					val task = cursor.toTask(hasRecurrence)
+					val text = normalizeTaskText(task.text) ?: continue
+					insertOrThrow(TASKS, null, ContentValues().apply {
+						put(TASKS_ID, task.id)
+						put(TASKS_TEXT, text)
+						put(TASKS_CREATED, task.created)
+						put(TASKS_DONE, task.done)
+						putRecurrence(task.recurrence, task.startDate)
+					})
+				}
+			}
+			if (hasRecurrence) {
+				source.rawQuery(
+					"SELECT $COMPLETION_TASK, $COMPLETION_DUE, $TASKS_DONE FROM $COMPLETIONS",
+					null
+				).use { cursor ->
+					while (cursor.moveToNext()) {
+						insertOrThrow(COMPLETIONS, null, ContentValues().apply {
+							put(COMPLETION_TASK, cursor.getLong(0))
+							put(COMPLETION_DUE, cursor.getLong(1))
+							put(TASKS_DONE, cursor.getLong(2))
+						})
+					}
+				}
+			}
+			setTransactionSuccessful()
+		} finally {
+			endTransaction()
+		}
+	}
+
 	private class OpenHelper(context: Context) :
-		SQLiteOpenHelper(context, FILE_NAME, null, 1) {
-		override fun onCreate(db: SQLiteDatabase) {
-			db.createTasks()
+		SQLiteOpenHelper(context, FILE_NAME, null, SCHEMA_VERSION) {
+		override fun onConfigure(db: SQLiteDatabase) {
+			db.setForeignKeyConstraintsEnabled(true)
 		}
 
-		override fun onUpgrade(
-			db: SQLiteDatabase,
-			oldVersion: Int,
-			newVersion: Int
-		) = Unit
+		override fun onCreate(db: SQLiteDatabase) {
+			db.createTasks()
+			db.createCompletions()
+		}
+
+		override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+			if (oldVersion < 2) {
+				db.execSQL("ALTER TABLE $TASKS ADD COLUMN $TASKS_REPEAT TEXT NOT NULL DEFAULT 'NONE'")
+				db.execSQL("ALTER TABLE $TASKS ADD COLUMN $TASKS_START INTEGER")
+				db.createCompletions()
+			}
+		}
 	}
 
 	companion object {
+		private const val SCHEMA_VERSION = 2
 		const val FILE_NAME = "tasks.db"
 
 		const val TASKS = "tasks"
@@ -193,6 +282,11 @@ class Database(context: Context) {
 		const val TASKS_TEXT = "text"
 		const val TASKS_CREATED = "created"
 		const val TASKS_DONE = "done"
+		const val TASKS_REPEAT = "recurrence"
+		const val TASKS_START = "start_date"
+		const val COMPLETIONS = "completions"
+		const val COMPLETION_TASK = "task_id"
+		const val COMPLETION_DUE = "due_date"
 	}
 }
 
@@ -202,7 +296,9 @@ private fun SQLiteDatabase.createTasks() {
 			${Database.TASKS_ID} INTEGER PRIMARY KEY AUTOINCREMENT,
 			${Database.TASKS_TEXT} TEXT NOT NULL,
 			${Database.TASKS_CREATED} INTEGER NOT NULL,
-			${Database.TASKS_DONE} INTEGER)"""
+			${Database.TASKS_DONE} INTEGER,
+			${Database.TASKS_REPEAT} TEXT NOT NULL DEFAULT 'NONE',
+			${Database.TASKS_START} INTEGER)"""
 	)
 	execSQL(
 		"""CREATE INDEX ${Database.TASKS}_${Database.TASKS_DONE}
@@ -210,38 +306,35 @@ private fun SQLiteDatabase.createTasks() {
 	)
 }
 
-private fun Cursor.toTask(): Task {
-	val doneIndex = getColumnIndexOrThrow(Database.TASKS_DONE)
-	return Task(
-		getLong(getColumnIndexOrThrow(Database.TASKS_ID)),
-		getString(getColumnIndexOrThrow(Database.TASKS_TEXT)),
-		getLong(getColumnIndexOrThrow(Database.TASKS_CREATED)),
-		if (isNull(doneIndex)) null else getLong(doneIndex)
+private fun SQLiteDatabase.createCompletions() {
+	execSQL(
+		"""CREATE TABLE ${Database.COMPLETIONS} (
+			${Database.COMPLETION_TASK} INTEGER NOT NULL
+				REFERENCES ${Database.TASKS}(${Database.TASKS_ID}) ON DELETE CASCADE,
+			${Database.COMPLETION_DUE} INTEGER NOT NULL,
+			${Database.TASKS_DONE} INTEGER NOT NULL,
+			PRIMARY KEY (${Database.COMPLETION_TASK}, ${Database.COMPLETION_DUE}))"""
 	)
+	execSQL("CREATE INDEX completions_done ON ${Database.COMPLETIONS} (${Database.TASKS_DONE})")
 }
 
-private fun Cursor.toTasks(): List<Task> {
-	val list = ArrayList<Task>()
-	while (moveToNext()) {
-		list.add(toTask())
-	}
-	return list
+private fun Task.dueOnOrBefore(day: Long): Long? =
+	startDate?.let { recurrence.latestDue(it, day) }
+
+private fun ContentValues.putRecurrence(recurrence: Recurrence, start: Long?) {
+	put(Database.TASKS_REPEAT, recurrence.name)
+	put(Database.TASKS_START, if (recurrence == Recurrence.NONE) null else requireNotNull(start))
 }
 
-private fun Cursor.toContentValues() = ContentValues().apply {
-	val doneIndex = getColumnIndexOrThrow(Database.TASKS_DONE)
-	put(Database.TASKS_ID, getLong(getColumnIndexOrThrow(Database.TASKS_ID)))
-	put(
-		Database.TASKS_TEXT,
-		getString(getColumnIndexOrThrow(Database.TASKS_TEXT))
-	)
-	put(
-		Database.TASKS_CREATED,
-		getLong(getColumnIndexOrThrow(Database.TASKS_CREATED))
-	)
-	if (isNull(doneIndex)) {
-		putNull(Database.TASKS_DONE)
-	} else {
-		put(Database.TASKS_DONE, getLong(doneIndex))
-	}
-}
+private fun Cursor.longOrNull(index: Int): Long? =
+	if (isNull(index)) null else getLong(index)
+
+private fun Cursor.toTask(hasRecurrence: Boolean = true): Task = Task(
+	getLong(getColumnIndexOrThrow(Database.TASKS_ID)),
+	getString(getColumnIndexOrThrow(Database.TASKS_TEXT)),
+	getLong(getColumnIndexOrThrow(Database.TASKS_CREATED)),
+	longOrNull(getColumnIndexOrThrow(Database.TASKS_DONE)),
+	if (hasRecurrence) Recurrence.valueOf(getString(getColumnIndexOrThrow(Database.TASKS_REPEAT)))
+	else Recurrence.NONE,
+	if (hasRecurrence) longOrNull(getColumnIndexOrThrow(Database.TASKS_START)) else null
+)

@@ -14,7 +14,8 @@ class ActionReceiver : BroadcastReceiver() {
 		val changed = when (intent?.action) {
 			ACTION_DONE -> {
 				val id = intent.getLongExtra(EXTRA_TASK_ID, 0L)
-				id > 0L && db.markDone(id)
+				val dueDate = intent.getLongExtra(EXTRA_DUE_DATE, Long.MIN_VALUE)
+				id > 0L && db.markDone(id, dueDate.takeUnless { it == Long.MIN_VALUE })
 			}
 
 			ACTION_ADD -> {
@@ -30,16 +31,21 @@ class ActionReceiver : BroadcastReceiver() {
 		// reply spinner and restores a dismissed notification.
 		context.postTaskNotification()
 		if (changed) {
-			taskChangeListeners.toList().forEach { it() }
+			dispatchTaskChange()
 		}
 	}
 
 	companion object {
 		internal val taskChangeListeners = mutableSetOf<() -> Unit>()
 
+		internal fun dispatchTaskChange() {
+			taskChangeListeners.toList().forEach { it() }
+		}
+
 		const val ACTION_DONE = "de.markusfisch.android.today.DONE"
 		const val ACTION_ADD = "de.markusfisch.android.today.ADD"
 		const val ACTION_RESTORE = "de.markusfisch.android.today.RESTORE"
 		const val EXTRA_TASK_ID = "task_id"
+		const val EXTRA_DUE_DATE = "due_date"
 	}
 }

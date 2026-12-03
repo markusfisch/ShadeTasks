@@ -5,33 +5,44 @@ import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.inputmethod.EditorInfo
+import android.view.View
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
+import android.widget.Spinner
 import de.markusfisch.android.today.R
 import de.markusfisch.android.today.app.db
+import de.markusfisch.android.today.database.Recurrence
 import de.markusfisch.android.today.database.normalizeTaskText
 import de.markusfisch.android.today.notification.postTaskNotification
 
 class EditTaskActivity : Activity() {
 	private var taskId = 0L
+	private lateinit var repeat: Spinner
 
 	override fun onCreate(state: Bundle?) {
 		super.onCreate(state)
 
 		taskId = intent.getLongExtra(EXTRA_TASK_ID, 0L)
 		val task = db.getTask(taskId)
-		if (task == null) {
+		if (taskId != 0L && task == null) {
 			finish()
 			return
 		}
 
 		setContentView(R.layout.activity_edit_task)
+		if (task == null) setTitle(R.string.new_task)
 		val textView = findViewById<EditText>(R.id.text)
 		val saveButton = findViewById<Button>(R.id.save)
+		repeat = findViewById(R.id.recurrence)
+		repeat.adapter = ArrayAdapter.createFromResource(
+			this, R.array.recurrences, android.R.layout.simple_spinner_item
+		).apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
 
 		if (state == null) {
-			textView.setText(task.text)
+			textView.setText(task?.text)
 			textView.setSelection(textView.text.length)
+			repeat.setSelection(task?.recurrence?.ordinal ?: 0)
 		}
 
 		saveButton.isEnabled = normalizeTaskText(textView.text) != null
@@ -56,16 +67,24 @@ class EditTaskActivity : Activity() {
 		}
 		saveButton.setOnClickListener { save(textView.text) }
 		findViewById<Button>(R.id.cancel).setOnClickListener { finish() }
-		findViewById<Button>(R.id.remove).setOnClickListener {
-			db.removeTask(taskId)
-			postTaskNotification()
-			finish()
+		findViewById<Button>(R.id.remove).apply {
+			visibility = if (task == null) View.GONE else View.VISIBLE
+			setOnClickListener {
+				db.removeTask(taskId)
+				postTaskNotification()
+				finish()
+			}
 		}
 	}
 
 	private fun save(text: CharSequence?) {
 		val normalized = normalizeTaskText(text) ?: return
-		db.updateTaskText(taskId, normalized)
+		val recurrence = Recurrence.entries[repeat.selectedItemPosition]
+		if (taskId == 0L) {
+			db.insertTask(normalized, recurrence = recurrence)
+		} else {
+			db.updateTask(taskId, normalized, recurrence)
+		}
 		postTaskNotification()
 		finish()
 	}

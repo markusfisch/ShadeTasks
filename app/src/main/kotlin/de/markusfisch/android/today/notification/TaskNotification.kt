@@ -8,6 +8,7 @@ import android.app.RemoteInput
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
+import android.net.Uri
 import android.os.Build
 import android.view.View
 import android.widget.RemoteViews
@@ -17,6 +18,7 @@ import de.markusfisch.android.today.activity.MainActivity
 import de.markusfisch.android.today.app.db
 import de.markusfisch.android.today.database.Task
 import de.markusfisch.android.today.receiver.ActionReceiver
+import de.markusfisch.android.today.receiver.scheduleTaskRefresh
 
 // Custom notification views are limited in height, so only this many
 // tasks fit.
@@ -31,10 +33,11 @@ private const val NOTIFICATION_ID = 1
 private const val REQUEST_OPEN = 1
 private const val REQUEST_ADD = 2
 private const val REQUEST_RESTORE = 3
-private const val REQUEST_DONE_BASE = 1000
-private const val REQUEST_EDIT_BASE = 2000
+private const val REQUEST_DONE = 4
+private const val REQUEST_EDIT = 5
 
 fun Context.postTaskNotification() {
+	scheduleTaskRefresh()
 	val nm = getSystemService(NotificationManager::class.java)
 	if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
 		createChannel(nm)
@@ -61,8 +64,9 @@ fun Context.areTaskNotificationsEnabled(): Boolean {
 }
 
 private fun Context.buildTaskNotification(): Notification {
-	val openCount = db.countOpenTasks()
-	val tasks = db.getOpenTasks(MAX_VISIBLE_TASKS)
+	val openTasks = db.getOpenTasks()
+	val openCount = openTasks.size
+	val tasks = openTasks.take(MAX_VISIBLE_TASKS)
 
 	val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
 		Notification.Builder(this, CHANNEL_TASKS)
@@ -137,24 +141,25 @@ private fun Context.buildTaskList(
 ): RemoteViews {
 	val views = RemoteViews(packageName, R.layout.notification_tasks)
 	views.removeAllViews(R.id.tasks)
-	tasks.forEachIndexed { index, task ->
+	tasks.forEach { task ->
 		val row = RemoteViews(packageName, R.layout.notification_task)
 		row.setTextViewText(R.id.text, task.text)
 		row.setOnClickPendingIntent(
 			R.id.check,
 			actionPendingIntent(
 				ActionReceiver.ACTION_DONE,
-				REQUEST_DONE_BASE + index,
-				task.id
+				REQUEST_DONE,
+				task
 			)
 		)
 		row.setOnClickPendingIntent(
 			R.id.text,
 			PendingIntent.getActivity(
 				this,
-				REQUEST_EDIT_BASE + index,
+				REQUEST_EDIT,
 				Intent(this, EditTaskActivity::class.java)
 					.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+					.setData(Uri.fromParts("today-task", task.id.toString(), null))
 					.putExtra(EditTaskActivity.EXTRA_TASK_ID, task.id),
 				PendingIntent.FLAG_IMMUTABLE or
 						PendingIntent.FLAG_UPDATE_CURRENT
@@ -182,15 +187,18 @@ private fun Context.buildTaskList(
 private fun Context.actionPendingIntent(
 	action: String,
 	requestCode: Int,
-	taskId: Long = 0L
-): PendingIntent = PendingIntent.getBroadcast(
-	this,
-	requestCode,
-	Intent(this, ActionReceiver::class.java)
-		.setAction(action)
-		.putExtra(ActionReceiver.EXTRA_TASK_ID, taskId),
-	PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-)
+	task: Task? = null
+): PendingIntent {
+	val intent = Intent(this, ActionReceiver::class.java).setAction(action)
+	if (task != null) {
+		intent.data = Uri.fromParts("today-task", task.id.toString(), task.dueDate?.toString())
+		intent.putExtra(ActionReceiver.EXTRA_TASK_ID, task.id)
+		task.dueDate?.let { intent.putExtra(ActionReceiver.EXTRA_DUE_DATE, it) }
+	}
+	return PendingIntent.getBroadcast(
+		this, requestCode, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+	)
+}
 
 private fun Context.createChannel(nm: NotificationManager) {
 	if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
