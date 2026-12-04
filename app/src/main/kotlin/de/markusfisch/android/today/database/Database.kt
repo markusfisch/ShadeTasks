@@ -26,24 +26,54 @@ class Database(context: Context) {
 		now: Long = System.currentTimeMillis()
 	): Boolean {
 		val task = getTask(id) ?: return false
-		return db.update(
-			TASKS,
-			ContentValues().apply {
+		db.beginTransaction()
+		try {
+			val values = ContentValues().apply {
 				put(TASKS_TEXT, text)
 				if (task.recurrence != recurrence) {
 					// Keep the original anchor date so switching between
 					// recurrences doesn't move the task to another day.
 					putRecurrence(recurrence, task.startDate ?: localDate(now))
-					// Recurring tasks track completions per occurrence.
-					// A stale done time would list them as done, too.
 					if (task.recurrence == Recurrence.NONE) {
+						// Recurring tasks track completions per occurrence.
+						// A stale done time would list them as done, too.
 						putNull(TASKS_DONE)
+					} else if (recurrence == Recurrence.NONE) {
+						// Keep the task done if its current occurrence was.
+						task.dueOnOrBefore(localDate(now))?.let {
+							takeCompletion(id, it)
+						}?.let { put(TASKS_DONE, it) }
 					}
 				}
-			},
-			"$TASKS_ID = ?",
-			arrayOf(id.toString())
-		) > 0
+			}
+			val updated = db.update(
+				TASKS,
+				values,
+				"$TASKS_ID = ?",
+				arrayOf(id.toString())
+			) > 0
+			db.setTransactionSuccessful()
+			return updated
+		} finally {
+			db.endTransaction()
+		}
+	}
+
+	// Removes a completion and returns when it was done, so the done
+	// time can move to the task without being listed twice.
+	private fun takeCompletion(id: Long, dueDate: Long): Long? {
+		val args = arrayOf(id.toString(), dueDate.toString())
+		val done = db.rawQuery(
+			"""SELECT $TASKS_DONE FROM $COMPLETIONS
+				WHERE $COMPLETION_TASK = ? AND $COMPLETION_DUE = ?""",
+			args
+		).use { if (it.moveToFirst()) it.getLong(0) else null } ?: return null
+		db.delete(
+			COMPLETIONS,
+			"$COMPLETION_TASK = ? AND $COMPLETION_DUE = ?",
+			args
+		)
+		return done
 	}
 
 	fun removeTask(id: Long) {

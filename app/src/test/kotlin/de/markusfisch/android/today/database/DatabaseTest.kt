@@ -62,6 +62,32 @@ class DatabaseTest {
 	}
 
 	@Test
+	fun doneTaskThatStopsRepeatingStaysDone() {
+		val id = db.insertTask("Stretch", at(2, 9), Recurrence.DAILY)
+		assertTrue(db.markDone(id, localDate(at(4, 0)), at(4, 10)))
+		assertTrue(db.updateTask(id, "Stretch", Recurrence.NONE, at(4, 11)))
+		assertEquals(at(4, 10), db.getTask(id)?.done)
+		assertTrue(db.getOpenTasks(at(4, 12)).isEmpty())
+		assertEquals(
+			listOf(id),
+			db.getTasksForDay(at(4, 0), at(5, 0), at(4, 12)).map { it.id }
+		)
+	}
+
+	@Test
+	fun openTaskThatStopsRepeatingStaysOpen() {
+		val id = db.insertTask("Stretch", at(2, 9), Recurrence.DAILY)
+		assertTrue(db.markDone(id, localDate(at(3, 0)), at(3, 10)))
+		assertTrue(db.updateTask(id, "Stretch", Recurrence.NONE, at(4, 11)))
+		assertNull(db.getTask(id)?.done)
+		assertEquals(listOf(id), db.getOpenTasks(at(4, 12)).map { it.id })
+		assertEquals(
+			listOf(id),
+			db.getTasksForDay(at(3, 0), at(4, 0), at(4, 12)).map { it.id }
+		)
+	}
+
+	@Test
 	fun changingRecurrenceKeepsStartDate() {
 		val id = db.insertTask("Report", at(2, 9), Recurrence.WEEKLY)
 		assertTrue(db.updateTask(id, "Report", Recurrence.MONTHLY, at(4, 9)))
