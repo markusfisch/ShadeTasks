@@ -17,10 +17,8 @@ fun monthStart(year: Int, month: Int, addMonths: Int = 0): Long =
 fun dayStart(year: Int, month: Int, day: Int, addDays: Int = 0): Long =
 	Calendar.getInstance().run {
 		clear()
-		set(year, month, day)
-		if (addDays != 0) {
-			add(Calendar.DAY_OF_MONTH, addDays)
-		}
+		// Resolve midnight on the target date, where the offset may differ.
+		set(year, month, day + addDays)
 		timeInMillis
 	}
 

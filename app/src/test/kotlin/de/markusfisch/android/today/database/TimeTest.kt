@@ -3,7 +3,9 @@ package de.markusfisch.android.today.database
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.time.Instant
 import java.util.Calendar
+import java.util.TimeZone
 
 class TimeTest {
 	private fun at(y: Int, m: Int, d: Int) =
@@ -27,6 +29,20 @@ class TimeTest {
 			at(2027, Calendar.JANUARY, 1),
 			dayStart(2026, Calendar.DECEMBER, 31, 1)
 		)
+	}
+
+	@Test
+	fun dayEndDoesNotCarryForwardADaylightSavingGap() {
+		val originalZone = TimeZone.getDefault()
+		TimeZone.setDefault(TimeZone.getTimeZone("America/Sao_Paulo"))
+		try {
+			val month = Calendar.NOVEMBER
+			val nextMidnight = Instant.parse("2018-11-05T02:00:00Z").toEpochMilli()
+			assertEquals(nextMidnight, dayStart(2018, month, 5))
+			assertEquals(nextMidnight, dayStart(2018, month, 4, 1))
+		} finally {
+			TimeZone.setDefault(originalZone)
+		}
 	}
 
 	@Test
