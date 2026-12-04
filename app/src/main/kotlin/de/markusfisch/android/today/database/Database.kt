@@ -25,9 +25,9 @@ class Database(context: Context) {
 		recurrence: Recurrence,
 		now: Long = System.currentTimeMillis()
 	): Boolean {
-		val task = getTask(id) ?: return false
 		db.beginTransaction()
 		try {
+			val task = getTask(id) ?: return false
 			val values = ContentValues().apply {
 				put(TASKS_TEXT, text)
 				if (task.recurrence != recurrence) {
@@ -35,14 +35,23 @@ class Database(context: Context) {
 					// recurrences doesn't move the task to another day.
 					putRecurrence(recurrence, task.startDate ?: localDate(now))
 					if (task.recurrence == Recurrence.NONE) {
-						// Recurring tasks track completions per occurrence.
-						// A stale done time would list them as done, too.
+						val carriedDue = task.carriedDueDate
+						if (carriedDue != null && task.done != null) {
+							db.insertOrThrow(
+								COMPLETIONS, null, completionValues(id, carriedDue, task.done)
+							)
+						}
 						putNull(TASKS_DONE)
+						putNull(TASKS_DONE_DUE)
 					} else if (recurrence == Recurrence.NONE) {
-						// Keep the task done if its current occurrence was.
-						task.dueOnOrBefore(localDate(now))?.let {
-							takeCompletion(id, it)
-						}?.let { put(TASKS_DONE, it) }
+						val due = task.dueOnOrBefore(localDate(now))
+						val done = due?.let { takeCompletion(id, it) }
+						if (done != null) {
+							// Retain the occurrence and its anchor while the task is one-time.
+							put(TASKS_DONE, done)
+							put(TASKS_DONE_DUE, due)
+							put(TASKS_START, task.startDate)
+						}
 					}
 				}
 			}
@@ -91,11 +100,8 @@ class Database(context: Context) {
 				return false
 			}
 			return db.insertWithOnConflict(
-				COMPLETIONS, null, ContentValues().apply {
-					put(COMPLETION_TASK, id)
-					put(COMPLETION_DUE, dueDate)
-					put(TASKS_DONE, now)
-				}, SQLiteDatabase.CONFLICT_IGNORE
+				COMPLETIONS, null, completionValues(id, dueDate, now),
+				SQLiteDatabase.CONFLICT_IGNORE
 			) != -1L
 		}
 		return db.update(
@@ -116,7 +122,10 @@ class Database(context: Context) {
 		}
 		return db.update(
 			TASKS,
-			ContentValues().apply { putNull(TASKS_DONE) },
+			ContentValues().apply {
+				putNull(TASKS_DONE)
+				putNull(TASKS_DONE_DUE)
+			},
 			"$TASKS_ID = ?",
 			arrayOf(id.toString())
 		) > 0
@@ -225,11 +234,14 @@ class Database(context: Context) {
 				db.execSQL("ALTER TABLE $TASKS ADD COLUMN $TASKS_START INTEGER")
 				db.createCompletions()
 			}
+			if (oldVersion < 3) {
+				db.execSQL("ALTER TABLE $TASKS ADD COLUMN $TASKS_DONE_DUE INTEGER")
+			}
 		}
 	}
 
 	companion object {
-		private const val SCHEMA_VERSION = 2
+		private const val SCHEMA_VERSION = 3
 		const val FILE_NAME = "tasks.db"
 
 		const val TASKS = "tasks"
@@ -237,6 +249,7 @@ class Database(context: Context) {
 		const val TASKS_TEXT = "text"
 		const val TASKS_CREATED = "created"
 		const val TASKS_DONE = "done"
+		const val TASKS_DONE_DUE = "done_due_date"
 		const val TASKS_REPEAT = "recurrence"
 		const val TASKS_START = "start_date"
 		const val COMPLETIONS = "completions"
@@ -253,7 +266,8 @@ private fun SQLiteDatabase.createTasks() {
 			${Database.TASKS_CREATED} INTEGER NOT NULL,
 			${Database.TASKS_DONE} INTEGER,
 			${Database.TASKS_REPEAT} TEXT NOT NULL DEFAULT 'NONE',
-			${Database.TASKS_START} INTEGER)"""
+			${Database.TASKS_START} INTEGER,
+			${Database.TASKS_DONE_DUE} INTEGER)"""
 	)
 	execSQL(
 		"""CREATE INDEX ${Database.TASKS}_${Database.TASKS_DONE}
@@ -273,6 +287,12 @@ private fun SQLiteDatabase.createCompletions() {
 	execSQL("CREATE INDEX completions_done ON ${Database.COMPLETIONS} (${Database.TASKS_DONE})")
 }
 
+private fun completionValues(id: Long, dueDate: Long, done: Long) = ContentValues().apply {
+	put(Database.COMPLETION_TASK, id)
+	put(Database.COMPLETION_DUE, dueDate)
+	put(Database.TASKS_DONE, done)
+}
+
 private fun ContentValues.putRecurrence(recurrence: Recurrence, start: Long?) {
 	put(Database.TASKS_REPEAT, recurrence.name)
 	put(Database.TASKS_START, if (recurrence == Recurrence.NONE) null else requireNotNull(start))
@@ -287,5 +307,6 @@ private fun Cursor.toTask(): Task = Task(
 	getLong(getColumnIndexOrThrow(Database.TASKS_CREATED)),
 	longOrNull(getColumnIndexOrThrow(Database.TASKS_DONE)),
 	Recurrence.valueOf(getString(getColumnIndexOrThrow(Database.TASKS_REPEAT))),
-	longOrNull(getColumnIndexOrThrow(Database.TASKS_START))
+	longOrNull(getColumnIndexOrThrow(Database.TASKS_START)),
+	carriedDueDate = longOrNull(getColumnIndexOrThrow(Database.TASKS_DONE_DUE))
 )

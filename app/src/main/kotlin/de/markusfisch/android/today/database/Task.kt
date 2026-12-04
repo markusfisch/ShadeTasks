@@ -8,7 +8,8 @@ data class Task(
 	val recurrence: Recurrence = Recurrence.NONE,
 	val startDate: Long? = null,
 	val dueDate: Long? = null,
-	val planned: Boolean = false
+	val planned: Boolean = false,
+	internal val carriedDueDate: Long? = null
 )
 
 // Returns the latest occurrence due on or before the given local date,
