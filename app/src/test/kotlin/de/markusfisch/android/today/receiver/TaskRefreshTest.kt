@@ -1,0 +1,46 @@
+package de.markusfisch.android.today.receiver
+
+import android.app.AlarmManager
+import android.content.Intent
+import de.markusfisch.android.today.R
+import de.markusfisch.android.today.app.db
+import de.markusfisch.android.today.database.Recurrence
+import de.markusfisch.android.today.database.localDate
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowToast
+import java.util.Calendar
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class TaskRefreshTest {
+	@Test
+	fun staleCompletionRefreshesNotificationWithoutCompletingEitherOccurrence() {
+		val context = RuntimeEnvironment.getApplication()
+		val now = System.currentTimeMillis()
+		val yesterday = Calendar.getInstance().apply {
+			timeInMillis = now
+			add(Calendar.DATE, -1)
+		}.timeInMillis
+		val id = db.insertTask("Stretch", yesterday, Recurrence.DAILY)
+		val intent = Intent(context, ActionReceiver::class.java)
+			.setAction(ActionReceiver.ACTION_DONE)
+			.putExtra(ActionReceiver.EXTRA_TASK_ID, id)
+			.putExtra(ActionReceiver.EXTRA_DUE_DATE, localDate(yesterday))
+
+		ActionReceiver().onReceive(context, intent)
+
+		assertEquals(context.getString(R.string.task_list_updated), ShadowToast.getTextOfLatestToast())
+		assertTrue(db.getDoneTimestamps(yesterday, now + 1).isEmpty())
+		assertEquals(localDate(now), db.getOpenTasks(now).single { it.id == id }.dueDate)
+		val alarmManager = context.getSystemService(AlarmManager::class.java)
+		val alarm = shadowOf(alarmManager).peekNextScheduledAlarm()
+		assertEquals(AlarmManager.RTC_WAKEUP, alarm?.getType())
+	}
+}

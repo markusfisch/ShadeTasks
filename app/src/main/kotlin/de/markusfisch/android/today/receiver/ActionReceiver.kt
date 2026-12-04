@@ -4,6 +4,8 @@ import android.app.RemoteInput
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.widget.Toast
+import de.markusfisch.android.today.R
 import de.markusfisch.android.today.app.db
 import de.markusfisch.android.today.database.dueOnOrBefore
 import de.markusfisch.android.today.database.localDate
@@ -20,12 +22,13 @@ class ActionReceiver : BroadcastReceiver() {
 				val dueDate = intent.getLongExtra(EXTRA_DUE_DATE, Long.MIN_VALUE)
 					.takeUnless { it == Long.MIN_VALUE }
 				val task = if (id > 0L) db.getTask(id) else null
-				// The notification may still show yesterday's occurrence
-				// if the midnight refresh is late. Only redraw then.
-				val current = dueDate == null || task?.dueOnOrBefore(
-					localDate(System.currentTimeMillis())
-				) == dueDate
-				if (task != null && current && db.markDone(id, dueDate)) {
+				val now = System.currentTimeMillis()
+				// A delayed refresh may leave yesterday's occurrence visible.
+				if (task != null && dueDate != null &&
+					task.dueOnOrBefore(localDate(now)) != dueDate
+				) {
+					Toast.makeText(context, R.string.task_list_updated, Toast.LENGTH_SHORT).show()
+				} else if (task != null && db.markDone(id, dueDate, now)) {
 					val pending = goAsync()
 					context.showTaskCompletion(task.copy(dueDate = dueDate)) { pending.finish() }
 					dispatchTaskChange()
