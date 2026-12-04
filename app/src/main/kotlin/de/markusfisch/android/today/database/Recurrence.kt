@@ -34,10 +34,17 @@ enum class Recurrence {
 // daylight saving changes and trips to other time zones.
 fun localDate(time: Long): Long {
 	val local = Calendar.getInstance().apply { timeInMillis = time }
-	return utcCalendar(0).apply {
-		clear()
-		set(local.get(Calendar.YEAR), local.get(Calendar.MONTH), local.get(Calendar.DAY_OF_MONTH))
-	}.timeInMillis
+	return localDate(
+		local.get(Calendar.YEAR),
+		local.get(Calendar.MONTH),
+		local.get(Calendar.DAY_OF_MONTH)
+	)
+}
+
+fun localDate(year: Int, month: Int, day: Int): Long = utcCalendar(0).run {
+	clear()
+	set(year, month, day)
+	timeInMillis
 }
 
 private fun utcCalendar(time: Long) =

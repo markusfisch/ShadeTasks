@@ -22,6 +22,7 @@ import de.markusfisch.android.today.R
 import de.markusfisch.android.today.app.db
 import de.markusfisch.android.today.database.Task
 import de.markusfisch.android.today.database.dayOfMonth
+import de.markusfisch.android.today.database.localDate
 import de.markusfisch.android.today.database.monthStart
 import de.markusfisch.android.today.notification.areTaskNotificationsEnabled
 import de.markusfisch.android.today.notification.postTaskNotification
@@ -42,7 +43,7 @@ class MainActivity : Activity() {
 	private var year = 0
 	private var month = 0
 	private var day = 0
-	private var lastToday = Calendar.getInstance()
+	private var lastToday = 0L
 
 	override fun onCreate(state: Bundle?) {
 		super.onCreate(state)
@@ -84,11 +85,10 @@ class MainActivity : Activity() {
 		year = state?.getInt(STATE_YEAR) ?: now.get(Calendar.YEAR)
 		month = state?.getInt(STATE_MONTH) ?: now.get(Calendar.MONTH)
 		day = state?.getInt(STATE_DAY) ?: now.get(Calendar.DAY_OF_MONTH)
-		// Remember which day was today when the state was saved, so
+		// Remember which date was today when the state was saved, so
 		// updateCalendar() can still follow to the new date.
-		state?.getLong(STATE_LAST_TODAY, 0L)?.takeIf { it > 0L }?.let {
-			lastToday.timeInMillis = it
-		}
+		val today = localDate(now.timeInMillis)
+		lastToday = state?.getLong(STATE_LAST_TODAY, today) ?: today
 
 		if (state == null) {
 			requestNotificationPermissionOnce()
@@ -119,7 +119,7 @@ class MainActivity : Activity() {
 		outState.putInt(STATE_YEAR, year)
 		outState.putInt(STATE_MONTH, month)
 		outState.putInt(STATE_DAY, day)
-		outState.putLong(STATE_LAST_TODAY, lastToday.timeInMillis)
+		outState.putLong(STATE_LAST_TODAY, lastToday)
 	}
 
 	override fun onCreateOptionsMenu(menu: Menu): Boolean {
@@ -150,15 +150,12 @@ class MainActivity : Activity() {
 
 	private fun updateCalendar() {
 		val today = Calendar.getInstance()
-		if (year == lastToday.get(Calendar.YEAR) &&
-			month == lastToday.get(Calendar.MONTH) &&
-			day == lastToday.get(Calendar.DAY_OF_MONTH)
-		) {
+		if (localDate(year, month, day) == lastToday) {
 			year = today.get(Calendar.YEAR)
 			month = today.get(Calendar.MONTH)
 			day = today.get(Calendar.DAY_OF_MONTH)
 		}
-		lastToday = today
+		lastToday = localDate(today.timeInMillis)
 		val from = monthStart(year, month)
 		monthTitle.text = DateFormat.format(
 			DateFormat.getBestDateTimePattern(Locale.getDefault(), "MMMMyyyy"),
@@ -278,7 +275,7 @@ class MainActivity : Activity() {
 		const val STATE_YEAR = "year"
 		const val STATE_MONTH = "month"
 		const val STATE_DAY = "day"
-		const val STATE_LAST_TODAY = "last_today"
+		const val STATE_LAST_TODAY = "last_today_date"
 		const val PREFS = "prefs"
 		const val PREF_ASKED = "asked_for_notifications"
 		const val REQUEST_NOTIFICATIONS = 1
