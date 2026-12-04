@@ -6,4 +6,4 @@ with the inline reply. Tap a task to edit it.
 The app itself is just a calendar of what you got done.
 
 No account, no cloud, no internet permission. Your tasks never leave your
-device unless you export them yourself.
+device unless you enable Android's backup.

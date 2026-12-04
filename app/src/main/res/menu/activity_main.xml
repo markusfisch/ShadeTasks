@@ -4,12 +4,4 @@
 		android:icon="@drawable/ic_add"
 		android:title="@string/new_task"
 		android:showAsAction="ifRoom"/>
-	<item
-		android:id="@+id/export_tasks"
-		android:title="@string/export_tasks"
-		android:showAsAction="never"/>
-	<item
-		android:id="@+id/import_tasks"
-		android:title="@string/import_tasks"
-		android:showAsAction="never"/>
 </menu>

@@ -31,11 +31,4 @@
 	<string name="no_tasks">No tasks recorded</string>
 	<string name="notifications_disabled">Notifications are disabled</string>
 	<string name="settings">Settings</string>
-	<string name="export_tasks">Export</string>
-	<string name="import_tasks">Import</string>
-	<string name="import_replaces_all">This replaces all current tasks. Continue?</string>
-	<string name="export_success">Exported</string>
-	<string name="export_failed">Export failed</string>
-	<string name="import_success">Imported</string>
-	<string name="import_failed">Not a valid export file</string>
 </resources>

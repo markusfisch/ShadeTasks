@@ -5,13 +5,9 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
-import java.io.File
-import java.io.InputStream
-import java.io.OutputStream
 
 class Database(context: Context) {
 	private val db: SQLiteDatabase = OpenHelper(context).writableDatabase
-	private val cacheDir: File = context.cacheDir
 
 	fun insertTask(
 		text: String,
@@ -184,97 +180,6 @@ class Database(context: Context) {
 		list
 	}
 
-	// Writes a standalone copy of all tasks. Copying the database file
-	// directly isn't safe because of write-ahead logging.
-	fun exportTo(out: OutputStream) {
-		val file = File.createTempFile("export", ".db", cacheDir)
-		try {
-			file.delete()
-			SQLiteDatabase.openOrCreateDatabase(file, null).use { dst ->
-				dst.setForeignKeyConstraintsEnabled(true)
-				dst.createTasks()
-				dst.createCompletions()
-				dst.version = SCHEMA_VERSION
-				dst.replaceTasksFrom(db)
-			}
-			file.inputStream().use { it.copyTo(out) }
-		} finally {
-			// Also removes -journal, -wal and -shm files.
-			SQLiteDatabase.deleteDatabase(file)
-		}
-	}
-
-	// Replaces all tasks with the tasks from the given database.
-	// Returns false if the input isn't a valid export.
-	fun importFrom(input: InputStream): Boolean {
-		val file = File.createTempFile("import", ".db", cacheDir)
-		try {
-			file.outputStream().use { input.copyTo(it) }
-			val src = try {
-				SQLiteDatabase.openDatabase(
-					file.path,
-					null,
-					SQLiteDatabase.OPEN_READONLY
-				)
-			} catch (_: Exception) {
-				return false
-			}
-			try {
-				src.use { db.replaceTasksFrom(it) }
-			} catch (_: Exception) {
-				return false
-			}
-			return true
-		} finally {
-			SQLiteDatabase.deleteDatabase(file)
-		}
-	}
-
-	private fun SQLiteDatabase.replaceTasksFrom(source: SQLiteDatabase) {
-		require(source.version in 0..SCHEMA_VERSION)
-		val hasRecurrence = source.version >= SCHEMA_VERSION
-		beginTransaction()
-		try {
-			delete(TASKS, null, null)
-			val imported = HashSet<Long>()
-			source.rawQuery("SELECT * FROM $TASKS", null).use { cursor ->
-				while (cursor.moveToNext()) {
-					val task = cursor.toTask(hasRecurrence)
-					val text = normalizeTaskText(task.text) ?: continue
-					imported.add(task.id)
-					insertOrThrow(TASKS, null, ContentValues().apply {
-						put(TASKS_ID, task.id)
-						put(TASKS_TEXT, text)
-						put(TASKS_CREATED, task.created)
-						put(TASKS_DONE, task.done)
-						putRecurrence(task.recurrence, task.startDate)
-					})
-				}
-			}
-			if (hasRecurrence) {
-				source.rawQuery(
-					"SELECT $COMPLETION_TASK, $COMPLETION_DUE, $TASKS_DONE FROM $COMPLETIONS",
-					null
-				).use { cursor ->
-					while (cursor.moveToNext()) {
-						// Skip completions of tasks that weren't imported
-						// because they would violate the foreign key.
-						val taskId = cursor.getLong(0)
-						if (taskId !in imported) continue
-						insertOrThrow(COMPLETIONS, null, ContentValues().apply {
-							put(COMPLETION_TASK, taskId)
-							put(COMPLETION_DUE, cursor.getLong(1))
-							put(TASKS_DONE, cursor.getLong(2))
-						})
-					}
-				}
-			}
-			setTransactionSuccessful()
-		} finally {
-			endTransaction()
-		}
-	}
-
 	private class OpenHelper(context: Context) :
 		SQLiteOpenHelper(context, FILE_NAME, null, SCHEMA_VERSION) {
 		override fun onConfigure(db: SQLiteDatabase) {
@@ -348,12 +253,11 @@ private fun ContentValues.putRecurrence(recurrence: Recurrence, start: Long?) {
 private fun Cursor.longOrNull(index: Int): Long? =
 	if (isNull(index)) null else getLong(index)
 
-private fun Cursor.toTask(hasRecurrence: Boolean = true): Task = Task(
+private fun Cursor.toTask(): Task = Task(
 	getLong(getColumnIndexOrThrow(Database.TASKS_ID)),
 	getString(getColumnIndexOrThrow(Database.TASKS_TEXT)),
 	getLong(getColumnIndexOrThrow(Database.TASKS_CREATED)),
 	longOrNull(getColumnIndexOrThrow(Database.TASKS_DONE)),
-	if (hasRecurrence) Recurrence.valueOf(getString(getColumnIndexOrThrow(Database.TASKS_REPEAT)))
-	else Recurrence.NONE,
-	if (hasRecurrence) longOrNull(getColumnIndexOrThrow(Database.TASKS_START)) else null
+	Recurrence.valueOf(getString(getColumnIndexOrThrow(Database.TASKS_REPEAT))),
+	longOrNull(getColumnIndexOrThrow(Database.TASKS_START))
 )

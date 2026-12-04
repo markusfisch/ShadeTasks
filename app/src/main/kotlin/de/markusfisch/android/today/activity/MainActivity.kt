@@ -2,14 +2,11 @@ package de.markusfisch.android.today.activity
 
 import android.Manifest
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.provider.Settings
 import android.text.format.DateFormat
 import android.view.Menu
@@ -21,7 +18,6 @@ import android.widget.CheckBox
 import android.widget.ListView
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
 import de.markusfisch.android.today.R
 import de.markusfisch.android.today.app.db
 import de.markusfisch.android.today.database.Task
@@ -31,7 +27,6 @@ import de.markusfisch.android.today.notification.areTaskNotificationsEnabled
 import de.markusfisch.android.today.notification.postTaskNotification
 import de.markusfisch.android.today.receiver.ActionReceiver
 import de.markusfisch.android.today.widget.MonthView
-import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
@@ -139,35 +134,8 @@ class MainActivity : Activity() {
 				true
 			}
 
-			R.id.export_tasks -> {
-				startExport()
-				true
-			}
-
-			R.id.import_tasks -> {
-				startImport()
-				true
-			}
-
 			else -> super.onOptionsItemSelected(item)
 		}
-
-	@Deprecated("Deprecated in Java")
-	override fun onActivityResult(
-		requestCode: Int,
-		resultCode: Int,
-		data: Intent?
-	) {
-		super.onActivityResult(requestCode, resultCode, data)
-		val uri = data?.data
-		if (resultCode != RESULT_OK || uri == null) {
-			return
-		}
-		when (requestCode) {
-			REQUEST_EXPORT -> export(uri)
-			REQUEST_IMPORT -> askToImport(uri)
-		}
-	}
 
 	private fun changeMonth(delta: Int) {
 		val cal = Calendar.getInstance()
@@ -224,83 +192,6 @@ class MainActivity : Activity() {
 		updateCalendar()
 	}
 
-	private fun startExport() {
-		val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-		startActivityForResult(
-			Intent(Intent.ACTION_CREATE_DOCUMENT)
-				.addCategory(Intent.CATEGORY_OPENABLE)
-				.setType("application/octet-stream")
-				.putExtra(Intent.EXTRA_TITLE, "today-$date.db"),
-			REQUEST_EXPORT
-		)
-	}
-
-	private fun export(uri: Uri) {
-		val resolver = contentResolver
-		runInBackground({
-			resolver.openOutputStream(uri)?.use {
-				db.exportTo(it)
-				true
-			} ?: false
-		}) { success ->
-			toast(if (success) R.string.export_success else R.string.export_failed)
-		}
-	}
-
-	private fun startImport() {
-		startActivityForResult(
-			Intent(Intent.ACTION_OPEN_DOCUMENT)
-				.addCategory(Intent.CATEGORY_OPENABLE)
-				.setType("*/*"),
-			REQUEST_IMPORT
-		)
-	}
-
-	private fun askToImport(uri: Uri) {
-		AlertDialog.Builder(this)
-			.setTitle(R.string.import_tasks)
-			.setMessage(R.string.import_replaces_all)
-			.setPositiveButton(android.R.string.ok) { _, _ ->
-				import(uri)
-			}
-			.setNegativeButton(android.R.string.cancel, null)
-			.show()
-	}
-
-	private fun import(uri: Uri) {
-		val resolver = contentResolver
-		runInBackground({
-			resolver.openInputStream(uri)?.use {
-				db.importFrom(it)
-			} ?: false
-		}) { success ->
-			toast(if (success) R.string.import_success else R.string.import_failed)
-			if (success) {
-				applicationContext.postTaskNotification()
-				// Reaches whichever activity instance is visible now.
-				ActionReceiver.dispatchTaskChange()
-			}
-		}
-	}
-
-	// Content providers may need to download or upload the file first,
-	// which must not block the UI thread. The activity may be recreated
-	// meanwhile, so the result only uses the application context.
-	private fun runInBackground(
-		work: () -> Boolean,
-		onResult: (Boolean) -> Unit
-	) {
-		val handler = Handler(Looper.getMainLooper())
-		Thread {
-			val success = try {
-				work()
-			} catch (_: Exception) {
-				false
-			}
-			handler.post { onResult(success) }
-		}.start()
-	}
-
 	private fun requestNotificationPermissionOnce() {
 		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
 			return
@@ -328,10 +219,6 @@ class MainActivity : Activity() {
 				.setData(Uri.fromParts("package", packageName, null))
 		}
 		startActivity(intent)
-	}
-
-	private fun toast(message: Int) {
-		Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT).show()
 	}
 
 	private inner class TaskAdapter : BaseAdapter() {
@@ -395,7 +282,5 @@ class MainActivity : Activity() {
 		const val PREFS = "prefs"
 		const val PREF_ASKED = "asked_for_notifications"
 		const val REQUEST_NOTIFICATIONS = 1
-		const val REQUEST_EXPORT = 2
-		const val REQUEST_IMPORT = 3
 	}
 }
