@@ -16,6 +16,7 @@ import de.markusfisch.android.today.app.db
 import de.markusfisch.android.today.database.Recurrence
 import de.markusfisch.android.today.database.normalizeTaskText
 import de.markusfisch.android.today.notification.postTaskNotification
+import de.markusfisch.android.today.receiver.ActionReceiver
 
 class EditTaskActivity : Activity() {
 	private var taskId = 0L
@@ -80,7 +81,7 @@ class EditTaskActivity : Activity() {
 			.setMessage(R.string.remove_task_confirm)
 			.setPositiveButton(R.string.remove) { _, _ ->
 				db.removeTask(taskId)
-				postTaskNotification()
+				notifyTaskChange()
 				finish()
 			}
 			.setNegativeButton(android.R.string.cancel, null)
@@ -95,8 +96,16 @@ class EditTaskActivity : Activity() {
 		} else {
 			db.updateTask(taskId, normalized, recurrence)
 		}
-		postTaskNotification()
+		notifyTaskChange()
 		finish()
+	}
+
+	// When opened from the notification, this activity runs in its own
+	// task and MainActivity may stay visible next to it in multi-window
+	// mode. It wouldn't be resumed then and must be told to refresh.
+	private fun notifyTaskChange() {
+		postTaskNotification()
+		ActionReceiver.dispatchTaskChange()
 	}
 
 	companion object {
