@@ -1,5 +1,6 @@
 <LinearLayout
 	xmlns:android="http://schemas.android.com/apk/res/android"
+	xmlns:tools="http://schemas.android.com/tools"
 	android:layout_width="match_parent"
 	android:layout_height="match_parent"
 	android:orientation="vertical"
@@ -30,13 +31,17 @@
 		android:layout_width="match_parent"
 		android:layout_height="0dp"
 		android:layout_weight="1"
+		android:baselineAligned="false"
 		android:orientation="horizontal">
 		<ScrollView
 			android:id="@+id/calendar_pane"
 			android:layout_width="352dp"
 			android:layout_height="match_parent"
 			android:visibility="gone"/>
+		<!-- The weights apply to different axes, so they don't
+			compound into repeated measure passes. -->
 		<ListView
+			tools:ignore="NestedWeights"
 			android:id="@+id/task_list"
 			android:layout_width="0dp"
 			android:layout_height="match_parent"
