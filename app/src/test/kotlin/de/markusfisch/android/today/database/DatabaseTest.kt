@@ -1,0 +1,60 @@
+package de.markusfisch.android.today.database
+
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.util.Calendar
+import java.util.TimeZone
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class DatabaseTest {
+	private lateinit var defaultTimeZone: TimeZone
+	private lateinit var db: Database
+
+	@Before
+	fun setUp() {
+		defaultTimeZone = TimeZone.getDefault()
+		TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+		val context = RuntimeEnvironment.getApplication()
+		context.deleteDatabase(Database.FILE_NAME)
+		db = Database(context)
+	}
+
+	@After
+	fun tearDown() {
+		TimeZone.setDefault(defaultTimeZone)
+	}
+
+	@Test
+	fun doneTasksAreNotOpen() {
+		val id = db.insertTask("Buy milk", now = at(2, 9))
+		assertEquals(listOf(id), db.getOpenTasks(at(2, 10)).map { it.id })
+		assertTrue(db.markDone(id, now = at(2, 11)))
+		assertTrue(db.getOpenTasks(at(2, 12)).isEmpty())
+	}
+
+	@Test
+	fun recurringTaskIsOpenAgainOnNextDue() {
+		val id = db.insertTask("Water plants", at(2, 9), Recurrence.DAILY)
+		assertTrue(db.markDone(id, localDate(at(2, 9)), at(2, 10)))
+		assertTrue(db.getOpenTasks(at(2, 12)).isEmpty())
+		assertEquals(
+			localDate(at(3, 0)),
+			db.getOpenTasks(at(3, 8)).single().dueDate
+		)
+	}
+
+	// Returns a timestamp in December 2026.
+	private fun at(day: Int, hour: Int) = Calendar.getInstance().run {
+		clear()
+		set(2026, Calendar.DECEMBER, day, hour, 0)
+		timeInMillis
+	}
+}
