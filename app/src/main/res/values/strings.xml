@@ -25,6 +25,7 @@
 	<string name="edit_task">Edit task</string>
 	<string name="save">Save</string>
 	<string name="remove">Remove</string>
+	<string name="remove_task_confirm">Remove this task and all of its completions?</string>
 	<string name="previous_month">Previous month</string>
 	<string name="next_month">Next month</string>
 	<string name="no_tasks">No tasks recorded</string>

@@ -1,6 +1,7 @@
 package de.markusfisch.android.today.activity
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
@@ -69,12 +70,21 @@ class EditTaskActivity : Activity() {
 		findViewById<Button>(R.id.cancel).setOnClickListener { finish() }
 		findViewById<Button>(R.id.remove).apply {
 			visibility = if (task == null) View.GONE else View.VISIBLE
-			setOnClickListener {
+			setOnClickListener { askToRemove() }
+		}
+	}
+
+	// Removing a task also deletes its history, so confirm first.
+	private fun askToRemove() {
+		AlertDialog.Builder(this)
+			.setMessage(R.string.remove_task_confirm)
+			.setPositiveButton(R.string.remove) { _, _ ->
 				db.removeTask(taskId)
 				postTaskNotification()
 				finish()
 			}
-		}
+			.setNegativeButton(android.R.string.cancel, null)
+			.show()
 	}
 
 	private fun save(text: CharSequence?) {
