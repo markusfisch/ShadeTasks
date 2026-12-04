@@ -56,11 +56,6 @@ class MonthView(context: Context, attrs: AttributeSet?) :
 		update()
 	}
 
-	fun selectDay(day: Int) {
-		selectedDay = day
-		update()
-	}
-
 	private fun update() {
 		for ((index, view) in dayViews.withIndex()) {
 			val day = index - firstCell + 1
@@ -117,7 +112,8 @@ class MonthView(context: Context, attrs: AttributeSet?) :
 	private fun onDayClick(view: View) {
 		val day = dayViews.indexOf(view) - firstCell + 1
 		if (day in 1..daysInMonth) {
-			selectDay(day)
+			selectedDay = day
+			update()
 			onDaySelected?.invoke(day)
 		}
 	}
