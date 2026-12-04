@@ -89,6 +89,11 @@ class MainActivity : Activity() {
 		year = state?.getInt(STATE_YEAR) ?: now.get(Calendar.YEAR)
 		month = state?.getInt(STATE_MONTH) ?: now.get(Calendar.MONTH)
 		day = state?.getInt(STATE_DAY) ?: now.get(Calendar.DAY_OF_MONTH)
+		// Remember which day was today when the state was saved, so
+		// updateCalendar() can still follow to the new date.
+		state?.getLong(STATE_LAST_TODAY, 0L)?.takeIf { it > 0L }?.let {
+			lastToday.timeInMillis = it
+		}
 
 		if (state == null) {
 			requestNotificationPermissionOnce()
@@ -119,6 +124,7 @@ class MainActivity : Activity() {
 		outState.putInt(STATE_YEAR, year)
 		outState.putInt(STATE_MONTH, month)
 		outState.putInt(STATE_DAY, day)
+		outState.putLong(STATE_LAST_TODAY, lastToday.timeInMillis)
 	}
 
 	override fun onCreateOptionsMenu(menu: Menu): Boolean {
@@ -385,6 +391,7 @@ class MainActivity : Activity() {
 		const val STATE_YEAR = "year"
 		const val STATE_MONTH = "month"
 		const val STATE_DAY = "day"
+		const val STATE_LAST_TODAY = "last_today"
 		const val PREFS = "prefs"
 		const val PREF_ASKED = "asked_for_notifications"
 		const val REQUEST_NOTIFICATIONS = 1
