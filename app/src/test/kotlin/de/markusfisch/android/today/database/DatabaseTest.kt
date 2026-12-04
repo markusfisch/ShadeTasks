@@ -1,5 +1,6 @@
 package de.markusfisch.android.today.database
 
+import android.database.sqlite.SQLiteDatabase
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -10,6 +11,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
 import java.util.Calendar
 import java.util.TimeZone
 
@@ -73,6 +77,50 @@ class DatabaseTest {
 		val id = db.insertTask("Report", now = at(2, 9))
 		assertTrue(db.updateTask(id, "Report", Recurrence.WEEKLY, at(4, 9)))
 		assertEquals(localDate(at(4, 9)), db.getTask(id)?.startDate)
+	}
+
+	@Test
+	fun exportCanBeImported() {
+		val id = db.insertTask("Water plants", at(2, 9), Recurrence.DAILY)
+		assertTrue(db.markDone(id, localDate(at(2, 9)), at(2, 10)))
+		val export = ByteArrayOutputStream()
+		db.exportTo(export)
+		db.removeTask(id)
+		assertTrue(db.importFrom(ByteArrayInputStream(export.toByteArray())))
+		assertEquals("Water plants", db.getTask(id)?.text)
+		assertEquals(1, db.getDoneTimestamps(at(2, 0), at(3, 0)).size)
+	}
+
+	@Test
+	fun importSkipsCompletionsOfSkippedTasks() {
+		val file = File.createTempFile("source", ".db")
+		file.delete()
+		SQLiteDatabase.openOrCreateDatabase(file, null).use {
+			it.execSQL(
+				"""CREATE TABLE tasks (_id INTEGER PRIMARY KEY, text TEXT,
+					created INTEGER, done INTEGER, recurrence TEXT,
+					start_date INTEGER)"""
+			)
+			it.execSQL(
+				"""CREATE TABLE completions (task_id INTEGER,
+					due_date INTEGER, done INTEGER)"""
+			)
+			val start = localDate(at(2, 9))
+			it.execSQL("INSERT INTO tasks VALUES (1, 'Read', 0, NULL, 'DAILY', $start)")
+			it.execSQL("INSERT INTO tasks VALUES (2, '  ', 0, NULL, 'DAILY', $start)")
+			it.execSQL("INSERT INTO completions VALUES (1, $start, ${at(2, 10)})")
+			it.execSQL("INSERT INTO completions VALUES (2, $start, ${at(2, 10)})")
+			it.execSQL("INSERT INTO completions VALUES (3, $start, ${at(2, 10)})")
+			it.version = 2
+		}
+		try {
+			assertTrue(file.inputStream().use { db.importFrom(it) })
+		} finally {
+			SQLiteDatabase.deleteDatabase(file)
+		}
+		assertEquals("Read", db.getTask(1)?.text)
+		assertNull(db.getTask(2))
+		assertEquals(1, db.getDoneTimestamps(at(2, 0), at(3, 0)).size)
 	}
 
 	// Returns a timestamp in December 2026.

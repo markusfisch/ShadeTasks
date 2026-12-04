@@ -236,10 +236,12 @@ class Database(context: Context) {
 		beginTransaction()
 		try {
 			delete(TASKS, null, null)
+			val imported = HashSet<Long>()
 			source.rawQuery("SELECT * FROM $TASKS", null).use { cursor ->
 				while (cursor.moveToNext()) {
 					val task = cursor.toTask(hasRecurrence)
 					val text = normalizeTaskText(task.text) ?: continue
+					imported.add(task.id)
 					insertOrThrow(TASKS, null, ContentValues().apply {
 						put(TASKS_ID, task.id)
 						put(TASKS_TEXT, text)
@@ -255,8 +257,12 @@ class Database(context: Context) {
 					null
 				).use { cursor ->
 					while (cursor.moveToNext()) {
+						// Skip completions of tasks that weren't imported
+						// because they would violate the foreign key.
+						val taskId = cursor.getLong(0)
+						if (taskId !in imported) continue
 						insertOrThrow(COMPLETIONS, null, ContentValues().apply {
-							put(COMPLETION_TASK, cursor.getLong(0))
+							put(COMPLETION_TASK, taskId)
 							put(COMPLETION_DUE, cursor.getLong(1))
 							put(TASKS_DONE, cursor.getLong(2))
 						})
