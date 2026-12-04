@@ -24,6 +24,7 @@ import de.markusfisch.android.today.database.Task
 import de.markusfisch.android.today.database.completionTime
 import de.markusfisch.android.today.database.dayOfMonth
 import de.markusfisch.android.today.database.dayStart
+import de.markusfisch.android.today.database.dueOnOrBefore
 import de.markusfisch.android.today.database.localDate
 import de.markusfisch.android.today.database.monthStart
 import de.markusfisch.android.today.notification.areTaskNotificationsEnabled
@@ -33,6 +34,7 @@ import de.markusfisch.android.today.widget.MonthView
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 class MainActivity : Activity() {
 	private val adapter = TaskAdapter()
@@ -185,11 +187,30 @@ class MainActivity : Activity() {
 				dayStart(year, month, day, 1),
 				System.currentTimeMillis()
 			))
-		} else {
-			db.reopen(task.id, task.dueDate)
+		} else if (db.reopen(task.id, task.dueDate)) {
+			showReopenedOccurrence(task)
 		}
 		postTaskNotification()
 		updateCalendar()
+	}
+
+	private fun showReopenedOccurrence(task: Task) {
+		val due = task.dueDate ?: return
+		val selected = localDate(year, month, day)
+		val today = localDate(System.currentTimeMillis())
+		if (selected == due || (selected == today && task.dueOnOrBefore(today) == due)) {
+			return
+		}
+		// A historical occurrence can predate the current recurrence rule.
+		if (task.dueOnOrBefore(due) != due) return
+		val date = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+			timeInMillis = due
+		}
+		year = date.get(Calendar.YEAR)
+		month = date.get(Calendar.MONTH)
+		day = date.get(Calendar.DAY_OF_MONTH)
+		// The selection was explicit, so it must not follow a date change.
+		lastToday = today
 	}
 
 	private fun requestNotificationPermissionOnce() {
