@@ -2,6 +2,7 @@ package de.markusfisch.android.today.database
 
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -49,6 +50,15 @@ class DatabaseTest {
 			localDate(at(3, 0)),
 			db.getOpenTasks(at(3, 8)).single().dueDate
 		)
+	}
+
+	@Test
+	fun doneTaskThatStartsRepeatingIsNoLongerDone() {
+		val id = db.insertTask("Stretch", now = at(2, 9))
+		assertTrue(db.markDone(id, now = at(2, 10)))
+		assertTrue(db.updateTask(id, "Stretch", Recurrence.DAILY))
+		assertNull(db.getTask(id)?.done)
+		assertTrue(db.getDoneTimestamps(at(2, 0), at(3, 0)).isEmpty())
 	}
 
 	// Returns a timestamp in December 2026.

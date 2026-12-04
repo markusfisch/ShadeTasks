@@ -31,6 +31,11 @@ class Database(context: Context) {
 				put(TASKS_TEXT, text)
 				if (task.recurrence != recurrence) {
 					putRecurrence(recurrence, localDate(System.currentTimeMillis()))
+					// Recurring tasks track completions per occurrence.
+					// A stale done time would list them as done, too.
+					if (task.recurrence == Recurrence.NONE) {
+						putNull(TASKS_DONE)
+					}
 				}
 			},
 			"$TASKS_ID = ?",
