@@ -46,6 +46,19 @@ class TimeTest {
 	}
 
 	@Test
+	fun monthEndDoesNotCarryForwardADaylightSavingGap() {
+		val originalZone = TimeZone.getDefault()
+		TimeZone.setDefault(TimeZone.getTimeZone("America/Asuncion"))
+		try {
+			val nextMonth = Instant.parse("2017-11-01T03:00:00Z").toEpochMilli()
+			assertEquals(nextMonth, monthStart(2017, Calendar.NOVEMBER))
+			assertEquals(nextMonth, monthStart(2017, Calendar.OCTOBER, 1))
+		} finally {
+			TimeZone.setDefault(originalZone)
+		}
+	}
+
+	@Test
 	fun completionTimeKeepsPastDays() {
 		val end = at(2026, Calendar.DECEMBER, 5)
 		assertEquals(end - 2000L, completionTime(end, end - 2000L))

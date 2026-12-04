@@ -6,10 +6,8 @@ import java.util.Calendar
 fun monthStart(year: Int, month: Int, addMonths: Int = 0): Long =
 	Calendar.getInstance().run {
 		clear()
-		set(year, month, 1)
-		if (addMonths != 0) {
-			add(Calendar.MONTH, addMonths)
-		}
+		// Resolve midnight on the target date, where the offset may differ.
+		set(year, month + addMonths, 1)
 		timeInMillis
 	}
 
