@@ -61,6 +61,20 @@ class DatabaseTest {
 		assertTrue(db.getDoneTimestamps(at(2, 0), at(3, 0)).isEmpty())
 	}
 
+	@Test
+	fun changingRecurrenceKeepsStartDate() {
+		val id = db.insertTask("Report", at(2, 9), Recurrence.WEEKLY)
+		assertTrue(db.updateTask(id, "Report", Recurrence.MONTHLY, at(4, 9)))
+		assertEquals(localDate(at(2, 9)), db.getTask(id)?.startDate)
+	}
+
+	@Test
+	fun oneTimeTaskStartsRepeatingToday() {
+		val id = db.insertTask("Report", now = at(2, 9))
+		assertTrue(db.updateTask(id, "Report", Recurrence.WEEKLY, at(4, 9)))
+		assertEquals(localDate(at(4, 9)), db.getTask(id)?.startDate)
+	}
+
 	// Returns a timestamp in December 2026.
 	private fun at(day: Int, hour: Int) = Calendar.getInstance().run {
 		clear()

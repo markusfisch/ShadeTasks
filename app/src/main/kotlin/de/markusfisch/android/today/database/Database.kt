@@ -23,14 +23,21 @@ class Database(context: Context) {
 		putRecurrence(recurrence, localDate(now))
 	})
 
-	fun updateTask(id: Long, text: String, recurrence: Recurrence): Boolean {
+	fun updateTask(
+		id: Long,
+		text: String,
+		recurrence: Recurrence,
+		now: Long = System.currentTimeMillis()
+	): Boolean {
 		val task = getTask(id) ?: return false
 		return db.update(
 			TASKS,
 			ContentValues().apply {
 				put(TASKS_TEXT, text)
 				if (task.recurrence != recurrence) {
-					putRecurrence(recurrence, localDate(System.currentTimeMillis()))
+					// Keep the original anchor date so switching between
+					// recurrences doesn't move the task to another day.
+					putRecurrence(recurrence, task.startDate ?: localDate(now))
 					// Recurring tasks track completions per occurrence.
 					// A stale done time would list them as done, too.
 					if (task.recurrence == Recurrence.NONE) {
