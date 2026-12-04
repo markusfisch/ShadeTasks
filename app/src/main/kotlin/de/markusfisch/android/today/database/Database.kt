@@ -136,18 +136,12 @@ class Database(context: Context) {
 
 	private fun getOpenTasksForDate(date: Long, today: Long): List<Task> =
 		db.rawQuery(
-			"""SELECT t.*, (
-				SELECT MAX(c.$COMPLETION_DUE) FROM $COMPLETIONS c
-				WHERE c.$COMPLETION_TASK = t.$TASKS_ID
-					AND c.$COMPLETION_DUE <= ?
-			) AS completed_due
-			FROM $TASKS t
+			"""SELECT t.* FROM $TASKS t
 			WHERE t.$TASKS_DONE IS NULL OR t.$TASKS_REPEAT != 'NONE'
 			ORDER BY t.$TASKS_CREATED DESC, t.$TASKS_ID DESC""",
-			arrayOf(date.toString())
+			null
 		).use { cursor ->
 			val tasks = ArrayList<Task>()
-			val completed = cursor.getColumnIndexOrThrow("completed_due")
 			while (cursor.moveToNext()) {
 				val task = cursor.toTask()
 				if (task.recurrence == Recurrence.NONE) {
@@ -156,15 +150,19 @@ class Database(context: Context) {
 					}
 				} else {
 					val due = task.dueOnOrBefore(date) ?: continue
-					if ((date == today || due == date) &&
-						(cursor.isNull(completed) || cursor.getLong(completed) < due)
-					) {
+					if ((date == today || due == date) && !hasCompletion(task.id, due)) {
 						tasks.add(task.copy(done = null, dueDate = due, planned = date > today))
 					}
 				}
 			}
 			tasks
 		}
+
+	private fun hasCompletion(id: Long, dueDate: Long): Boolean = db.rawQuery(
+		"""SELECT 1 FROM $COMPLETIONS
+			WHERE $COMPLETION_TASK = ? AND $COMPLETION_DUE = ?""",
+		arrayOf(id.toString(), dueDate.toString())
+	).use { it.moveToFirst() }
 
 	fun getTasksForDay(
 		from: Long,

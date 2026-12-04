@@ -53,6 +53,19 @@ class DatabaseTest {
 	}
 
 	@Test
+	fun laterCompletionDoesNotHideDueDateAfterChangingRecurrence() {
+		val id = db.insertTask("Stretch", at(2, 9), Recurrence.DAILY)
+		assertTrue(db.markDone(id, localDate(at(3, 0)), at(3, 10)))
+		assertTrue(db.updateTask(id, "Stretch", Recurrence.WEEKLY, at(4, 9)))
+
+		val due = localDate(at(2, 0))
+		assertEquals(due, db.getOpenTasks(at(4, 10)).single().dueDate)
+		assertEquals(due, db.getTasksForDay(at(4, 0), at(5, 0), at(4, 10)).single().dueDate)
+		assertTrue(db.markDone(id, due, at(4, 11)))
+		assertTrue(db.getOpenTasks(at(4, 12)).isEmpty())
+	}
+
+	@Test
 	fun doneTaskThatStartsRepeatingIsNoLongerDone() {
 		val id = db.insertTask("Stretch", now = at(2, 9))
 		assertTrue(db.markDone(id, now = at(2, 10)))
