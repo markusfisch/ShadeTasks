@@ -14,7 +14,8 @@
 		android:focusable="false"/>
 	<TextView
 		android:id="@+id/time"
-		android:layout_width="64dp"
+		android:layout_width="wrap_content"
+		android:minWidth="64dp"
 		android:layout_height="wrap_content"
 		android:alpha="0.6"/>
 	<TextView
