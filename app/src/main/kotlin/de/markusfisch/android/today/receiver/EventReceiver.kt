@@ -23,7 +23,7 @@ fun Context.scheduleTaskRefresh() {
 		PendingIntent.FLAG_IMMUTABLE
 	)
 	getSystemService(AlarmManager::class.java)
-		.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, midnight.timeInMillis, refresh)
+		.setAndAllowWhileIdle(AlarmManager.RTC, midnight.timeInMillis, refresh)
 }
 
 class EventReceiver : BroadcastReceiver() {
