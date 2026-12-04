@@ -28,6 +28,7 @@
 	<string name="remove_task_confirm">Remove this task and all of its completions?</string>
 	<string name="previous_month">Previous month</string>
 	<string name="next_month">Next month</string>
+	<string name="day_with_completions">%1$s, tasks done</string>
 	<string name="no_tasks">No tasks recorded</string>
 	<string name="notifications_disabled">Notifications are disabled</string>
 	<string name="settings">Settings</string>

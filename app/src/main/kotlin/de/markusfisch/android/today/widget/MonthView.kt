@@ -2,6 +2,7 @@ package de.markusfisch.android.today.widget
 
 import android.content.Context
 import android.graphics.Typeface
+import android.text.format.DateFormat
 import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.Gravity
@@ -57,6 +58,11 @@ class MonthView(context: Context, attrs: AttributeSet?) :
 	}
 
 	private fun update() {
+		val cal = Calendar.getInstance()
+		val datePattern = DateFormat.getBestDateTimePattern(
+			Locale.getDefault(),
+			"EEEEdMMMMyyyy"
+		)
 		for ((index, view) in dayViews.withIndex()) {
 			val day = index - firstCell + 1
 			if (day < 1 || day > daysInMonth) {
@@ -73,11 +79,19 @@ class MonthView(context: Context, attrs: AttributeSet?) :
 				if (day == today) Typeface.BOLD else Typeface.NORMAL
 			)
 			view.isSelected = day == selectedDay
-			view.isActivated = day in markedDays
+			val marked = day in markedDays
 			view.setCompoundDrawablesWithIntrinsicBounds(
 				0, 0, 0,
-				if (day in markedDays) R.drawable.ic_dot else R.drawable.ic_no_dot
+				if (marked) R.drawable.ic_dot else R.drawable.ic_no_dot
 			)
+			// The number alone doesn't say which date it is or that the
+			// dot marks completed tasks.
+			cal.clear()
+			cal.set(year, month, day)
+			val date = DateFormat.format(datePattern, cal)
+			view.contentDescription = if (marked) {
+				context.getString(R.string.day_with_completions, date)
+			} else date
 		}
 	}
 
