@@ -8,6 +8,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.text.format.DateFormat
 import android.view.Menu
@@ -228,15 +230,15 @@ class MainActivity : Activity() {
 	}
 
 	private fun export(uri: Uri) {
-		val success = try {
-			contentResolver.openOutputStream(uri)?.use {
+		val resolver = contentResolver
+		runInBackground({
+			resolver.openOutputStream(uri)?.use {
 				db.exportTo(it)
 				true
 			} ?: false
-		} catch (_: Exception) {
-			false
+		}) { success ->
+			toast(if (success) R.string.export_success else R.string.export_failed)
 		}
-		toast(if (success) R.string.export_success else R.string.export_failed)
 	}
 
 	private fun startImport() {
@@ -260,18 +262,37 @@ class MainActivity : Activity() {
 	}
 
 	private fun import(uri: Uri) {
-		val success = try {
-			contentResolver.openInputStream(uri)?.use {
+		val resolver = contentResolver
+		runInBackground({
+			resolver.openInputStream(uri)?.use {
 				db.importFrom(it)
 			} ?: false
-		} catch (_: Exception) {
-			false
+		}) { success ->
+			toast(if (success) R.string.import_success else R.string.import_failed)
+			if (success) {
+				applicationContext.postTaskNotification()
+				// Reaches whichever activity instance is visible now.
+				ActionReceiver.dispatchTaskChange()
+			}
 		}
-		toast(if (success) R.string.import_success else R.string.import_failed)
-		if (success) {
-			postTaskNotification()
-			updateCalendar()
-		}
+	}
+
+	// Content providers may need to download or upload the file first,
+	// which must not block the UI thread. The activity may be recreated
+	// meanwhile, so the result only uses the application context.
+	private fun runInBackground(
+		work: () -> Boolean,
+		onResult: (Boolean) -> Unit
+	) {
+		val handler = Handler(Looper.getMainLooper())
+		Thread {
+			val success = try {
+				work()
+			} catch (_: Exception) {
+				false
+			}
+			handler.post { onResult(success) }
+		}.start()
 	}
 
 	private fun requestNotificationPermissionOnce() {
@@ -304,7 +325,7 @@ class MainActivity : Activity() {
 	}
 
 	private fun toast(message: Int) {
-		Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+		Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT).show()
 	}
 
 	private inner class TaskAdapter : BaseAdapter() {
