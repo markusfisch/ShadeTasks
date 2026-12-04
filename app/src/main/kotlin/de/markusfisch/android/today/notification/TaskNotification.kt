@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.RemoteInput
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
@@ -124,7 +125,11 @@ private fun Context.buildTaskNotification(): Notification {
 			PendingIntent.getActivity(
 				this,
 				REQUEST_OPEN,
-				Intent(this, MainActivity::class.java),
+				// Match the launcher intent so an existing task is brought
+				// to front instead of stacking another MainActivity.
+				Intent.makeMainActivity(
+					ComponentName(this, MainActivity::class.java)
+				).addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED),
 				PendingIntent.FLAG_IMMUTABLE or
 						PendingIntent.FLAG_UPDATE_CURRENT
 			)
