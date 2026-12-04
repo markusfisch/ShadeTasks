@@ -21,7 +21,9 @@ import android.widget.TextView
 import de.markusfisch.android.today.R
 import de.markusfisch.android.today.app.db
 import de.markusfisch.android.today.database.Task
+import de.markusfisch.android.today.database.completionTime
 import de.markusfisch.android.today.database.dayOfMonth
+import de.markusfisch.android.today.database.dayStart
 import de.markusfisch.android.today.database.localDate
 import de.markusfisch.android.today.database.monthStart
 import de.markusfisch.android.today.notification.areTaskNotificationsEnabled
@@ -171,17 +173,18 @@ class MainActivity : Activity() {
 	}
 
 	private fun updateTaskList() {
-		val cal = Calendar.getInstance()
-		cal.clear()
-		cal.set(year, month, day)
-		val from = cal.timeInMillis
-		cal.add(Calendar.DAY_OF_MONTH, 1)
-		adapter.setTasks(db.getTasksForDay(from, cal.timeInMillis))
+		adapter.setTasks(db.getTasksForDay(
+			dayStart(year, month, day),
+			dayStart(year, month, day, 1)
+		))
 	}
 
 	private fun setTaskDone(task: Task, done: Boolean) {
 		if (done) {
-			db.markDone(task.id, task.dueDate)
+			db.markDone(task.id, task.dueDate, completionTime(
+				dayStart(year, month, day, 1),
+				System.currentTimeMillis()
+			))
 		} else {
 			db.reopen(task.id, task.dueDate)
 		}

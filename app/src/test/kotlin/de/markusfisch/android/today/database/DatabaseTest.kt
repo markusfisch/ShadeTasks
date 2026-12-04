@@ -75,6 +75,19 @@ class DatabaseTest {
 		assertEquals(localDate(at(4, 9)), db.getTask(id)?.startDate)
 	}
 
+	@Test
+	fun taskCheckedOnPastDayStaysOnThatDay() {
+		val once = db.insertTask("Call back", now = at(2, 9))
+		val daily = db.insertTask("Water plants", at(2, 9), Recurrence.DAILY)
+		val now = at(4, 10)
+		val done = completionTime(at(3, 0), now)
+		assertTrue(db.markDone(once, now = done))
+		assertTrue(db.markDone(daily, localDate(at(2, 0)), done))
+		val tasks = db.getTasksForDay(at(2, 0), at(3, 0), now)
+		assertEquals(setOf(once, daily), tasks.map { it.id }.toSet())
+		assertTrue(tasks.all { it.done == at(3, 0) - 1000L })
+	}
+
 	// Returns a timestamp in December 2026.
 	private fun at(day: Int, hour: Int) = Calendar.getInstance().run {
 		clear()

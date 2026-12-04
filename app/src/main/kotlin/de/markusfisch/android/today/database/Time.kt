@@ -13,6 +13,23 @@ fun monthStart(year: Int, month: Int, addMonths: Int = 0): Long =
 		timeInMillis
 	}
 
+// Returns the start of the given day (month is 0-based).
+fun dayStart(year: Int, month: Int, day: Int, addDays: Int = 0): Long =
+	Calendar.getInstance().run {
+		clear()
+		set(year, month, day)
+		if (addDays != 0) {
+			add(Calendar.DAY_OF_MONTH, addDays)
+		}
+		timeInMillis
+	}
+
+// Returns when a task checked on the day ending at dayEnd was done.
+// A task checked on a past day counts as done in its last second, so
+// it stays on that day.
+fun completionTime(dayEnd: Long, now: Long): Long =
+	if (now < dayEnd) now else dayEnd - 1000L
+
 fun dayOfMonth(timestamp: Long): Int = Calendar.getInstance().run {
 	timeInMillis = timestamp
 	get(Calendar.DAY_OF_MONTH)
