@@ -246,10 +246,10 @@ private fun Context.actionPendingIntent(
 	)
 }
 
+// Creating an existing channel again only updates its name, so this
+// also translates the name after the system language changed.
 private fun Context.createChannel(nm: NotificationManager) {
-	if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
-		nm.getNotificationChannel(CHANNEL_TASKS) != null
-	) {
+	if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
 		return
 	}
 	val channel = NotificationChannel(
