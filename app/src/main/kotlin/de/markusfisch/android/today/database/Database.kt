@@ -340,9 +340,6 @@ private fun SQLiteDatabase.createCompletions() {
 	execSQL("CREATE INDEX completions_done ON ${Database.COMPLETIONS} (${Database.TASKS_DONE})")
 }
 
-private fun Task.dueOnOrBefore(day: Long): Long? =
-	startDate?.let { recurrence.latestDue(it, day) }
-
 private fun ContentValues.putRecurrence(recurrence: Recurrence, start: Long?) {
 	put(Database.TASKS_REPEAT, recurrence.name)
 	put(Database.TASKS_START, if (recurrence == Recurrence.NONE) null else requireNotNull(start))

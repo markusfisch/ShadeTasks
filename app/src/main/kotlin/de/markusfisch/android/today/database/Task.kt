@@ -10,3 +10,8 @@ data class Task(
 	val dueDate: Long? = null,
 	val planned: Boolean = false
 )
+
+// Returns the latest occurrence due on or before the given local date,
+// or null for one-time tasks.
+fun Task.dueOnOrBefore(day: Long): Long? =
+	startDate?.let { recurrence.latestDue(it, day) }
