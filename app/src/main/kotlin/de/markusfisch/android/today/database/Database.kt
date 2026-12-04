@@ -199,8 +199,8 @@ class Database(context: Context) {
 			}
 			file.inputStream().use { it.copyTo(out) }
 		} finally {
-			file.delete()
-			File(file.path + "-journal").delete()
+			// Also removes -journal, -wal and -shm files.
+			SQLiteDatabase.deleteDatabase(file)
 		}
 	}
 
@@ -226,7 +226,7 @@ class Database(context: Context) {
 			}
 			return true
 		} finally {
-			file.delete()
+			SQLiteDatabase.deleteDatabase(file)
 		}
 	}
 

@@ -80,6 +80,16 @@ class DatabaseTest {
 	}
 
 	@Test
+	fun exportAndImportLeaveNoTemporaryFiles() {
+		db.insertTask("Read", now = at(2, 9))
+		val export = ByteArrayOutputStream()
+		db.exportTo(export)
+		assertTrue(db.importFrom(ByteArrayInputStream(export.toByteArray())))
+		val cacheDir = RuntimeEnvironment.getApplication().cacheDir
+		assertEquals(emptyList<String>(), cacheDir.list()?.toList().orEmpty())
+	}
+
+	@Test
 	fun exportCanBeImported() {
 		val id = db.insertTask("Water plants", at(2, 9), Recurrence.DAILY)
 		assertTrue(db.markDone(id, localDate(at(2, 9)), at(2, 10)))
