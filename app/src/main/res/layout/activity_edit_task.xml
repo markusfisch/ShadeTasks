@@ -25,6 +25,14 @@
 		android:layout_width="match_parent"
 		android:layout_height="wrap_content"
 		android:minHeight="48dp"/>
+	<TextView
+		android:id="@+id/save_error"
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:layout_marginTop="8dp"
+		android:accessibilityLiveRegion="polite"
+		android:text="@string/task_save_failed"
+		android:visibility="gone"/>
 	<!-- Like the neutral button of an AlertDialog, the destructive
 		action sits apart at the start, away from Save. -->
 	<LinearLayout

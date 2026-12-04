@@ -1,0 +1,65 @@
+package de.markusfisch.android.today.activity
+
+import android.content.Intent
+import android.database.sqlite.SQLiteDatabase
+import android.view.View
+import android.widget.Button
+import android.widget.EditText
+import de.markusfisch.android.today.R
+import de.markusfisch.android.today.app.db
+import de.markusfisch.android.today.database.Database
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class EditTaskActivityTest {
+	@Test
+	fun savingDeletedTaskKeepsDraftAndShowsError() {
+		val id = db.insertTask("Original")
+		val intent = Intent(RuntimeEnvironment.getApplication(), EditTaskActivity::class.java)
+			.putExtra(EditTaskActivity.EXTRA_TASK_ID, id)
+		Robolectric.buildActivity(EditTaskActivity::class.java, intent).setup().use {
+			db.removeTask(id)
+			assertFailedSaveKeepsDraft(it.get())
+		}
+	}
+
+	@Test
+	fun rejectedInsertKeepsDraftAndShowsError() {
+		Robolectric.buildActivity(EditTaskActivity::class.java).setup().use {
+			val activity = it.get()
+			SQLiteDatabase.openDatabase(
+				activity.getDatabasePath(Database.FILE_NAME).path,
+				null,
+				SQLiteDatabase.OPEN_READWRITE
+			).use { database ->
+				database.execSQL(
+					"""CREATE TRIGGER reject_insert BEFORE INSERT ON ${Database.TASKS}
+						BEGIN SELECT RAISE(IGNORE); END"""
+				)
+				try {
+					assertFailedSaveKeepsDraft(activity)
+				} finally {
+					database.execSQL("DROP TRIGGER reject_insert")
+				}
+			}
+		}
+	}
+
+	private fun assertFailedSaveKeepsDraft(activity: EditTaskActivity) {
+		val text = activity.findViewById<EditText>(R.id.text)
+		text.setText("Unsaved draft")
+		activity.findViewById<Button>(R.id.save).performClick()
+
+		assertFalse(activity.isFinishing)
+		assertEquals("Unsaved draft", text.text.toString())
+		assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.save_error).visibility)
+	}
+}

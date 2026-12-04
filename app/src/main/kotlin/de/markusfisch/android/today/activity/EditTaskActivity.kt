@@ -2,6 +2,7 @@ package de.markusfisch.android.today.activity
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.database.sqlite.SQLiteException
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
@@ -27,13 +28,13 @@ class EditTaskActivity : Activity() {
 
 		taskId = intent.getLongExtra(EXTRA_TASK_ID, 0L)
 		val task = db.getTask(taskId)
-		if (taskId != 0L && task == null) {
+		if (state == null && taskId != 0L && task == null) {
 			finish()
 			return
 		}
 
 		setContentView(R.layout.activity_edit_task)
-		if (task == null) setTitle(R.string.new_task)
+		if (taskId == 0L) setTitle(R.string.new_task)
 		val textView = findViewById<EditText>(R.id.text)
 		val saveButton = findViewById<Button>(R.id.save)
 		repeat = findViewById(R.id.recurrence)
@@ -91,10 +92,18 @@ class EditTaskActivity : Activity() {
 	private fun save(text: CharSequence?) {
 		val normalized = normalizeTaskText(text) ?: return
 		val recurrence = Recurrence.entries[repeat.selectedItemPosition]
-		if (taskId == 0L) {
-			db.insertTask(normalized, recurrence = recurrence)
-		} else {
-			db.updateTask(taskId, normalized, recurrence)
+		val saved = try {
+			if (taskId == 0L) {
+				db.insertTask(normalized, recurrence = recurrence) > 0L
+			} else {
+				db.updateTask(taskId, normalized, recurrence)
+			}
+		} catch (_: SQLiteException) {
+			false
+		}
+		if (!saved) {
+			findViewById<View>(R.id.save_error).visibility = View.VISIBLE
+			return
 		}
 		notifyTaskChange()
 		finish()
