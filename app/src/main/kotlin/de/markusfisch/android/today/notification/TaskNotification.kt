@@ -143,7 +143,8 @@ private fun Context.buildTaskNotification(): Notification {
 		.addAction(buildAddAction())
 		.setStyle(Notification.DecoratedCustomViewStyle())
 		.setCustomBigContentView(buildTaskList(tasks, openCount))
-	tasks.firstOrNull()?.let { builder.setContentText(it.text) }
+	// Feedback rows are already done, so don't preview one of them.
+	tasks.firstOrNull { it.done == null }?.let { builder.setContentText(it.text) }
 	return builder.build()
 }
 
