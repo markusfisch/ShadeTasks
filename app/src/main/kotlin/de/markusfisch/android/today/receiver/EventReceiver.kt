@@ -10,6 +10,10 @@ import java.util.Calendar
 
 private const val ACTION_REFRESH = "de.markusfisch.android.today.REFRESH"
 
+// An inexact alarm may be deferred by up to 75% of the time until it is
+// due, which can be many hours for midnight. Bound the delay instead.
+internal const val REFRESH_WINDOW_MS = 10 * 60 * 1000L
+
 fun Context.scheduleTaskRefresh() {
 	val midnight = Calendar.getInstance().apply {
 		add(Calendar.DAY_OF_MONTH, 1)
@@ -23,7 +27,12 @@ fun Context.scheduleTaskRefresh() {
 		PendingIntent.FLAG_IMMUTABLE
 	)
 	getSystemService(AlarmManager::class.java)
-		.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, midnight.timeInMillis, refresh)
+		.setWindow(
+			AlarmManager.RTC_WAKEUP,
+			midnight.timeInMillis,
+			REFRESH_WINDOW_MS,
+			refresh
+		)
 }
 
 class EventReceiver : BroadcastReceiver() {

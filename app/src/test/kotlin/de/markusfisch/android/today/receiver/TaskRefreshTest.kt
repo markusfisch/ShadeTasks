@@ -43,5 +43,15 @@ class TaskRefreshTest {
 		val alarmManager = context.getSystemService(AlarmManager::class.java)
 		val alarm = shadowOf(alarmManager).peekNextScheduledAlarm()
 		assertEquals(AlarmManager.RTC_WAKEUP, alarm?.getType())
+		assertEquals(REFRESH_WINDOW_MS, alarm?.getWindowLengthMs())
+		val midnight = Calendar.getInstance().apply {
+			timeInMillis = now
+			add(Calendar.DATE, 1)
+			set(Calendar.HOUR_OF_DAY, 0)
+			set(Calendar.MINUTE, 0)
+			set(Calendar.SECOND, 0)
+			set(Calendar.MILLISECOND, 0)
+		}.timeInMillis
+		assertEquals(midnight, alarm?.getTriggerAtMs())
 	}
 }
