@@ -23,6 +23,7 @@ class EditTaskActivity : Activity() {
 	private var taskId = 0L
 	private var initialRecurrence = Recurrence.NONE
 	private lateinit var repeat: Spinner
+	private var removeDialog: AlertDialog? = null
 
 	override fun onCreate(state: Bundle?) {
 		super.onCreate(state)
@@ -78,16 +79,27 @@ class EditTaskActivity : Activity() {
 			visibility = if (task == null) View.GONE else View.VISIBLE
 			setOnClickListener { askToRemove() }
 		}
+		if (task != null && state?.getBoolean(STATE_ASKING_TO_REMOVE) == true) {
+			askToRemove()
+		}
+	}
+
+	override fun onDestroy() {
+		// Dismiss the dialog so it doesn't leak its window when the
+		// activity is recreated. It's shown again from the saved state.
+		removeDialog?.dismiss()
+		super.onDestroy()
 	}
 
 	override fun onSaveInstanceState(outState: Bundle) {
 		super.onSaveInstanceState(outState)
 		outState.putInt(STATE_INITIAL_RECURRENCE, initialRecurrence.ordinal)
+		outState.putBoolean(STATE_ASKING_TO_REMOVE, removeDialog?.isShowing == true)
 	}
 
 	// Removing a task also deletes its history, so confirm first.
 	private fun askToRemove() {
-		AlertDialog.Builder(this)
+		removeDialog = AlertDialog.Builder(this)
 			.setMessage(R.string.remove_task_confirm)
 			.setPositiveButton(R.string.remove) { _, _ ->
 				db.removeTask(taskId)
@@ -129,5 +141,6 @@ class EditTaskActivity : Activity() {
 	companion object {
 		const val EXTRA_TASK_ID = "task_id"
 		private const val STATE_INITIAL_RECURRENCE = "initial_recurrence"
+		private const val STATE_ASKING_TO_REMOVE = "asking_to_remove"
 	}
 }

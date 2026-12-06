@@ -10,12 +10,15 @@ import de.markusfisch.android.today.app.db
 import de.markusfisch.android.today.database.Database
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowAlertDialog
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -28,6 +31,25 @@ class EditTaskActivityTest {
 		Robolectric.buildActivity(EditTaskActivity::class.java, intent).setup().use {
 			db.removeTask(id)
 			assertFailedSaveKeepsDraft(it.get())
+		}
+	}
+
+	@Test
+	fun removeConfirmationSurvivesRecreation() {
+		val id = db.insertTask("Original")
+		val intent = Intent(RuntimeEnvironment.getApplication(), EditTaskActivity::class.java)
+			.putExtra(EditTaskActivity.EXTRA_TASK_ID, id)
+		Robolectric.buildActivity(EditTaskActivity::class.java, intent).setup().use {
+			it.get().findViewById<Button>(R.id.remove).performClick()
+			val before = ShadowAlertDialog.getLatestAlertDialog()
+			assertTrue(before.isShowing)
+
+			it.recreate()
+
+			val after = ShadowAlertDialog.getLatestAlertDialog()
+			assertFalse(before.isShowing)
+			assertNotSame(before, after)
+			assertTrue(after.isShowing)
 		}
 	}
 
