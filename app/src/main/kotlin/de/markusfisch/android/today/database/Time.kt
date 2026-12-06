@@ -32,8 +32,22 @@ fun dayOfMonth(timestamp: Long): Int = Calendar.getInstance().run {
 	get(Calendar.DAY_OF_MONTH)
 }
 
-fun normalizeTaskText(text: CharSequence?): String? =
-	text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+// A task is a short line of text. Longer input, like a pasted document,
+// is cut off.
+const val MAX_TASK_TEXT_LENGTH = 500
+
+fun normalizeTaskText(text: CharSequence?): String? {
+	var normalized = text?.toString()?.trim() ?: return null
+	if (normalized.length > MAX_TASK_TEXT_LENGTH) {
+		normalized = normalized.take(MAX_TASK_TEXT_LENGTH)
+		// Don't leave half of a surrogate pair behind.
+		if (normalized.last().isHighSurrogate()) {
+			normalized = normalized.dropLast(1)
+		}
+		normalized = normalized.trimEnd()
+	}
+	return normalized.takeIf { it.isNotEmpty() }
+}
 
 // Use UTC midnight as a calendar-day key so interval arithmetic uses whole days.
 internal const val DAY = 24 * 60 * 60 * 1000L

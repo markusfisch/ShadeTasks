@@ -5,6 +5,7 @@ import android.app.AlertDialog
 import android.database.sqlite.SQLiteException
 import android.os.Bundle
 import android.text.Editable
+import android.text.InputFilter
 import android.text.TextWatcher
 import android.view.inputmethod.EditorInfo
 import android.view.View
@@ -14,6 +15,7 @@ import android.widget.EditText
 import android.widget.Spinner
 import de.markusfisch.android.today.R
 import de.markusfisch.android.today.app.db
+import de.markusfisch.android.today.database.MAX_TASK_TEXT_LENGTH
 import de.markusfisch.android.today.database.Recurrence
 import de.markusfisch.android.today.database.normalizeTaskText
 import de.markusfisch.android.today.notification.postTaskNotification
@@ -38,6 +40,7 @@ class EditTaskActivity : Activity() {
 		setContentView(R.layout.activity_edit_task)
 		if (taskId == 0L) setTitle(R.string.new_task)
 		val textView = findViewById<EditText>(R.id.text)
+		textView.filters = arrayOf(InputFilter.LengthFilter(MAX_TASK_TEXT_LENGTH))
 		val saveButton = findViewById<Button>(R.id.save)
 		repeat = findViewById(R.id.recurrence)
 		repeat.adapter = ArrayAdapter.createFromResource(

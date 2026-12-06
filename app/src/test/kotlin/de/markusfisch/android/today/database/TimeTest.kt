@@ -73,4 +73,14 @@ class TimeTest {
 		assertNull(normalizeTaskText(""))
 		assertNull(normalizeTaskText(null))
 	}
+
+	@Test
+	fun normalizeTaskTextLimitsLength() {
+		val long = "a".repeat(MAX_TASK_TEXT_LENGTH + 10)
+		assertEquals(MAX_TASK_TEXT_LENGTH, normalizeTaskText(long)?.length)
+		val emoji = "a".repeat(MAX_TASK_TEXT_LENGTH - 1) + "\uD83D\uDE00"
+		assertEquals("a".repeat(MAX_TASK_TEXT_LENGTH - 1), normalizeTaskText(emoji))
+		val space = "a".repeat(MAX_TASK_TEXT_LENGTH - 1) + " b"
+		assertEquals("a".repeat(MAX_TASK_TEXT_LENGTH - 1), normalizeTaskText(space))
+	}
 }
