@@ -93,7 +93,7 @@ private fun Context.buildTaskNotification(): Notification {
 	val openTasks = db.getOpenTasks()
 	val openCount = openTasks.size
 	val feedback = recentlyCompleted.filter { completed ->
-		openTasks.none { it.id == completed.id && it.dueDate == completed.dueDate }
+		openTasks.none { it.id == completed.id && it.intervalStart == completed.intervalStart }
 	}
 	val tasks = (openTasks + feedback)
 		.sortedWith(compareByDescending<Task> { it.created }.thenByDescending { it.id })
@@ -237,9 +237,12 @@ private fun Context.actionPendingIntent(
 ): PendingIntent {
 	val intent = Intent(this, ActionReceiver::class.java).setAction(action)
 	if (task != null) {
-		intent.data = Uri.fromParts("today-task", task.id.toString(), task.dueDate?.toString())
+		intent.data = Uri.fromParts(
+			"today-task", task.id.toString(), "${task.recurrence.days}/${task.intervalStart}"
+		)
 		intent.putExtra(ActionReceiver.EXTRA_TASK_ID, task.id)
-		task.dueDate?.let { intent.putExtra(ActionReceiver.EXTRA_DUE_DATE, it) }
+		intent.putExtra(ActionReceiver.EXTRA_INTERVAL_DAYS, task.recurrence.days)
+		task.intervalStart?.let { intent.putExtra(ActionReceiver.EXTRA_INTERVAL_START, it) }
 	}
 	return PendingIntent.getBroadcast(
 		this, requestCode, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT

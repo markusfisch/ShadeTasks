@@ -32,13 +32,14 @@ class TaskRefreshTest {
 		val intent = Intent(context, ActionReceiver::class.java)
 			.setAction(ActionReceiver.ACTION_DONE)
 			.putExtra(ActionReceiver.EXTRA_TASK_ID, id)
-			.putExtra(ActionReceiver.EXTRA_DUE_DATE, localDate(yesterday))
+			.putExtra(ActionReceiver.EXTRA_INTERVAL_START, localDate(yesterday))
+			.putExtra(ActionReceiver.EXTRA_INTERVAL_DAYS, 1)
 
 		ActionReceiver().onReceive(context, intent)
 
 		assertEquals(context.getString(R.string.task_list_updated), ShadowToast.getTextOfLatestToast())
 		assertTrue(db.getDoneTimestamps(yesterday, now + 1).isEmpty())
-		assertEquals(localDate(now), db.getOpenTasks(now).single { it.id == id }.dueDate)
+		assertEquals(localDate(now), db.getOpenTasks(now).single { it.id == id }.intervalStart)
 		val alarmManager = context.getSystemService(AlarmManager::class.java)
 		val alarm = shadowOf(alarmManager).peekNextScheduledAlarm()
 		assertEquals(AlarmManager.RTC_WAKEUP, alarm?.getType())

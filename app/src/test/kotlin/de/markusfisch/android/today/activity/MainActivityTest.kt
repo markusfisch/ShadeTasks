@@ -8,6 +8,7 @@ import de.markusfisch.android.today.R
 import de.markusfisch.android.today.app.db
 import de.markusfisch.android.today.database.Recurrence
 import de.markusfisch.android.today.database.localDate
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
@@ -21,6 +22,13 @@ import java.util.TimeZone
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class MainActivityTest {
+	private var taskId = 0L
+
+	@After
+	fun tearDown() {
+		if (taskId > 0L) db.removeTask(taskId)
+	}
+
 	@Test
 	fun restoredSelectionFollowsTodayAcrossTimeZones() {
 		val originalTimeZone = TimeZone.getDefault()
@@ -45,7 +53,7 @@ class MainActivityTest {
 	}
 
 	@Test
-	fun reopeningOverdueOccurrenceShowsItsDueDay() {
+	fun reopeningCompletionKeepsTheSelectedDay() {
 		val due = Calendar.getInstance().apply {
 			clear()
 			set(2026, Calendar.DECEMBER, 7, 12, 0)
@@ -55,7 +63,8 @@ class MainActivityTest {
 		SystemClock.setCurrentTimeMillis(now.timeInMillis)
 
 		val id = db.insertTask("Stretch", due.timeInMillis, Recurrence.WEEKLY)
-		db.markDone(id, localDate(due.timeInMillis), completed.timeInMillis)
+		taskId = id
+		db.markDone(id, Recurrence.WEEKLY, localDate(due.timeInMillis), completed.timeInMillis)
 		val saved = Bundle().apply {
 			putInt("year", 2026)
 			putInt("month", Calendar.DECEMBER)
@@ -69,8 +78,10 @@ class MainActivityTest {
 
 			val reopened = Bundle()
 			it.saveInstanceState(reopened)
-			assertEquals(listOf(2026, Calendar.DECEMBER, 7), selection(reopened))
+			assertEquals(listOf(2026, Calendar.DECEMBER, 8), selection(reopened))
 			assertEquals(id, list.adapter.getItemId(list.count - 1))
+			val openRow = list.adapter.getView(list.count - 1, null, list)
+			assertEquals(false, openRow.findViewById<CheckBox>(R.id.done).isChecked)
 		}
 	}
 

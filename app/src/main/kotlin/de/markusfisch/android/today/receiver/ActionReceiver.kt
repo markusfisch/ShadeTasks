@@ -7,7 +7,6 @@ import android.content.Intent
 import android.widget.Toast
 import de.markusfisch.android.today.R
 import de.markusfisch.android.today.app.db
-import de.markusfisch.android.today.database.dueOnOrBefore
 import de.markusfisch.android.today.database.localDate
 import de.markusfisch.android.today.database.normalizeTaskText
 import de.markusfisch.android.today.notification.KEY_TASK_TEXT
@@ -19,20 +18,22 @@ class ActionReceiver : BroadcastReceiver() {
 		val changed = when (intent?.action) {
 			ACTION_DONE -> {
 				val id = intent.getLongExtra(EXTRA_TASK_ID, 0L)
-				val dueDate = intent.getLongExtra(EXTRA_DUE_DATE, Long.MIN_VALUE)
+				val intervalStart = intent.getLongExtra(EXTRA_INTERVAL_START, Long.MIN_VALUE)
 					.takeUnless { it == Long.MIN_VALUE }
 				val task = if (id > 0L) db.getTask(id) else null
 				val now = System.currentTimeMillis()
-				// A delayed refresh may leave yesterday's occurrence visible.
-				if (task != null && dueDate != null &&
-					task.dueOnOrBefore(localDate(now)) != dueDate
-				) {
-					Toast.makeText(context, R.string.task_list_updated, Toast.LENGTH_SHORT).show()
-				} else if (task != null && db.markDone(id, dueDate, now)) {
-					val pending = goAsync()
-					context.showTaskCompletion(task.copy(dueDate = dueDate)) { pending.finish() }
-					dispatchTaskChange()
-					return
+				val intervalDays = intent.getIntExtra(EXTRA_INTERVAL_DAYS, -1)
+				if (task != null) {
+					if (task.recurrence.days != intervalDays ||
+						task.intervalStart(localDate(now)) != intervalStart
+					) {
+						Toast.makeText(context, R.string.task_list_updated, Toast.LENGTH_SHORT).show()
+					} else if (db.markDone(id, task.recurrence, intervalStart, now)) {
+						val pending = goAsync()
+						context.showTaskCompletion(task.copy(intervalStart = intervalStart)) { pending.finish() }
+						dispatchTaskChange()
+						return
+					}
 				}
 				false
 			}
@@ -65,6 +66,7 @@ class ActionReceiver : BroadcastReceiver() {
 		const val ACTION_ADD = "de.markusfisch.android.today.ADD"
 		const val ACTION_RESTORE = "de.markusfisch.android.today.RESTORE"
 		const val EXTRA_TASK_ID = "task_id"
-		const val EXTRA_DUE_DATE = "due_date"
+		const val EXTRA_INTERVAL_START = "interval_start"
+		const val EXTRA_INTERVAL_DAYS = "interval_days"
 	}
 }

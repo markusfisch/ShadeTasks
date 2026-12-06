@@ -21,6 +21,7 @@ import de.markusfisch.android.today.receiver.ActionReceiver
 
 class EditTaskActivity : Activity() {
 	private var taskId = 0L
+	private var initialRecurrence = Recurrence.NONE
 	private lateinit var repeat: Spinner
 
 	override fun onCreate(state: Bundle?) {
@@ -42,10 +43,13 @@ class EditTaskActivity : Activity() {
 			this, R.array.recurrences, android.R.layout.simple_spinner_item
 		).apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
 
+		initialRecurrence = Recurrence.entries[
+			state?.getInt(STATE_INITIAL_RECURRENCE) ?: (task?.recurrence ?: Recurrence.NONE).ordinal
+		]
 		if (state == null) {
 			textView.setText(task?.text)
 			textView.setSelection(textView.text.length)
-			repeat.setSelection(task?.recurrence?.ordinal ?: 0)
+			repeat.setSelection(initialRecurrence.ordinal)
 		}
 
 		saveButton.isEnabled = normalizeTaskText(textView.text) != null
@@ -76,6 +80,11 @@ class EditTaskActivity : Activity() {
 		}
 	}
 
+	override fun onSaveInstanceState(outState: Bundle) {
+		super.onSaveInstanceState(outState)
+		outState.putInt(STATE_INITIAL_RECURRENCE, initialRecurrence.ordinal)
+	}
+
 	// Removing a task also deletes its history, so confirm first.
 	private fun askToRemove() {
 		AlertDialog.Builder(this)
@@ -96,7 +105,7 @@ class EditTaskActivity : Activity() {
 			if (taskId == 0L) {
 				db.insertTask(normalized, recurrence = recurrence) > 0L
 			} else {
-				db.updateTask(taskId, normalized, recurrence)
+				db.updateTask(taskId, normalized, recurrence.takeIf { it != initialRecurrence })
 			}
 		} catch (_: SQLiteException) {
 			false
@@ -119,5 +128,6 @@ class EditTaskActivity : Activity() {
 
 	companion object {
 		const val EXTRA_TASK_ID = "task_id"
+		private const val STATE_INITIAL_RECURRENCE = "initial_recurrence"
 	}
 }

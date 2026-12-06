@@ -10,30 +10,30 @@ class RecurrenceTest {
 	@Test
 	fun dailyUsesLatestDateAndStartsOnAnchor() {
 		val start = date(2026, 12, 2)
-		assertNull(Recurrence.DAILY.latestDue(start, date(2026, 12, 1)))
-		assertEquals(start, Recurrence.DAILY.latestDue(start, start))
-		assertEquals(date(2026, 12, 8), Recurrence.DAILY.latestDue(start, date(2026, 12, 8)))
+		assertNull(Recurrence.DAILY.intervalStart(start, date(2026, 12, 1)))
+		assertEquals(start, Recurrence.DAILY.intervalStart(start, start))
+		assertEquals(date(2026, 12, 8), Recurrence.DAILY.intervalStart(start, date(2026, 12, 8)))
 	}
 
 	@Test
 	fun weeklyKeepsTheOriginalWeekday() {
 		assertEquals(
 			date(2026, 11, 1),
-			Recurrence.WEEKLY.latestDue(date(2026, 10, 25), date(2026, 11, 4))
+			Recurrence.WEEKLY.intervalStart(date(2026, 10, 25), date(2026, 11, 4))
 		)
 	}
 
 	@Test
-	fun monthlyUsesMonthEndAndRestoresOriginalDay() {
+	fun thirtyDaysUsesFixedIntervalsAcrossMonths() {
 		val start = date(2028, 1, 31)
-		assertEquals(start, Recurrence.MONTHLY.latestDue(start, date(2028, 2, 28)))
+		assertEquals(start, Recurrence.EVERY_30_DAYS.intervalStart(start, date(2028, 2, 29)))
 		assertEquals(
-			date(2028, 2, 29),
-			Recurrence.MONTHLY.latestDue(start, date(2028, 3, 30))
+			date(2028, 3, 1),
+			Recurrence.EVERY_30_DAYS.intervalStart(start, date(2028, 3, 30))
 		)
 		assertEquals(
 			date(2028, 3, 31),
-			Recurrence.MONTHLY.latestDue(start, date(2028, 3, 31))
+			Recurrence.EVERY_30_DAYS.intervalStart(start, date(2028, 3, 31))
 		)
 	}
 

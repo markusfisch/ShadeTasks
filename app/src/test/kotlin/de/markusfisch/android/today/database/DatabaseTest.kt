@@ -1,7 +1,9 @@
 package de.markusfisch.android.today.database
 
+import android.database.sqlite.SQLiteDatabase
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -17,15 +19,12 @@ import java.util.TimeZone
 @Config(sdk = [35])
 class DatabaseTest {
 	private lateinit var defaultTimeZone: TimeZone
-	private lateinit var db: Database
 
 	@Before
 	fun setUp() {
 		defaultTimeZone = TimeZone.getDefault()
 		TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
-		val context = RuntimeEnvironment.getApplication()
-		context.deleteDatabase(Database.FILE_NAME)
-		db = Database(context)
+		RuntimeEnvironment.getApplication().deleteDatabase(Database.FILE_NAME)
 	}
 
 	@After
@@ -34,116 +33,131 @@ class DatabaseTest {
 	}
 
 	@Test
-	fun doneTasksAreNotOpen() {
-		val id = db.insertTask("Buy milk", now = at(2, 9))
-		assertEquals(listOf(id), db.getOpenTasks(at(2, 10)).map { it.id })
-		assertTrue(db.markDone(id, now = at(2, 11)))
-		assertTrue(db.getOpenTasks(at(2, 12)).isEmpty())
+	fun oneTimeTaskIsAvailableFromCreationUntilChecked() {
+		val db = database()
+		val id = db.insertTask("Call back", now = at(2, 9))
+		assertTrue(onDay(db, 1).isEmpty())
+		assertEquals(id, onDay(db, 2).single().id)
+		assertEquals(id, onDay(db, 4).single().id)
+		assertEquals(id, db.getOpenTasks(at(20, 12)).single().id)
+
+		val done = completionTime(at(5), at(20, 12))
+		assertTrue(db.markDone(id, Recurrence.NONE, null, done))
+		assertTrue(db.getOpenTasks(at(20, 12)).isEmpty())
+		assertEquals(done, onDay(db, 4).single().done)
+		assertTrue(db.reopen(onDay(db, 4).single()))
+		assertNull(onDay(db, 4).single().done)
 	}
 
 	@Test
-	fun recurringTaskIsOpenAgainOnNextDue() {
-		val id = db.insertTask("Water plants", at(2, 9), Recurrence.DAILY)
-		assertTrue(db.markDone(id, localDate(at(2, 9)), at(2, 10)))
-		assertTrue(db.getOpenTasks(at(2, 12)).isEmpty())
-		assertEquals(
-			localDate(at(3, 0)),
-			db.getOpenTasks(at(3, 8)).single().dueDate
-		)
-	}
-
-	@Test
-	fun laterCompletionDoesNotHideDueDateAfterChangingRecurrence() {
-		val id = db.insertTask("Stretch", at(2, 9), Recurrence.DAILY)
-		assertTrue(db.markDone(id, localDate(at(3, 0)), at(3, 10)))
-		assertTrue(db.updateTask(id, "Stretch", Recurrence.WEEKLY, at(4, 9)))
-
-		val due = localDate(at(2, 0))
-		assertEquals(due, db.getOpenTasks(at(4, 10)).single().dueDate)
-		assertEquals(due, db.getTasksForDay(at(4, 0), at(5, 0), at(4, 10)).single().dueDate)
-		assertTrue(db.markDone(id, due, at(4, 11)))
-		assertTrue(db.getOpenTasks(at(4, 12)).isEmpty())
-	}
-
-	@Test
-	fun doneTaskThatStartsRepeatingIsNoLongerDone() {
-		val id = db.insertTask("Stretch", now = at(2, 9))
-		assertTrue(db.markDone(id, now = at(2, 10)))
-		assertTrue(db.updateTask(id, "Stretch", Recurrence.DAILY))
-		assertNull(db.getTask(id)?.done)
-		assertTrue(db.getDoneTimestamps(at(2, 0), at(3, 0)).isEmpty())
-	}
-
-	@Test
-	fun doneTaskThatStopsRepeatingStaysDone() {
-		val id = db.insertTask("Stretch", at(2, 9), Recurrence.DAILY)
-		assertTrue(db.markDone(id, localDate(at(4, 0)), at(4, 10)))
-		assertTrue(db.updateTask(id, "Stretch", Recurrence.NONE, at(4, 11)))
-		assertEquals(at(4, 10), db.getTask(id)?.done)
-		assertTrue(db.getOpenTasks(at(4, 12)).isEmpty())
-		assertEquals(
-			listOf(id),
-			db.getTasksForDay(at(4, 0), at(5, 0), at(4, 12)).map { it.id }
-		)
-	}
-
-	@Test
-	fun resumingRecurrenceRestoresTheOriginalCompletion() {
+	fun weeklyTaskCanBeCheckedOnceOnAnyDayOfItsInterval() {
+		val db = database()
 		val id = db.insertTask("Stretch", at(2, 9), Recurrence.WEEKLY)
-		val due = localDate(at(2, 0))
-		val done = at(4, 10)
-		assertTrue(db.markDone(id, due, done))
-		assertTrue(db.updateTask(id, "Stretch", Recurrence.NONE, at(4, 11)))
-		assertTrue(db.updateTask(id, "Stretch", Recurrence.WEEKLY, at(4, 12)))
-
-		val row = db.getTasksForDay(at(4, 0), at(5, 0), at(4, 13)).single()
-		assertEquals(done, row.done)
-		assertEquals(due, row.dueDate)
-		assertTrue(db.getOpenTasks(at(4, 13)).isEmpty())
+		val start = localDate(at(2))
+		for (day in 2..8) {
+			assertEquals(start, onDay(db, day).single().intervalStart)
+		}
+		assertTrue(db.markDone(id, Recurrence.WEEKLY, start, at(7, 11)))
+		assertFalse(db.markDone(id, Recurrence.WEEKLY, start, at(8, 11)))
+		assertTrue(db.getOpenTasks(at(8, 12)).isEmpty())
+		assertTrue(onDay(db, 6).isEmpty())
+		assertEquals(at(7, 11), onDay(db, 7).single().done)
+		assertEquals(id, db.getOpenTasks(at(9, 12)).single().id)
+		assertEquals(localDate(at(9)), db.getOpenTasks(at(9, 12)).single().intervalStart)
 	}
 
 	@Test
-	fun openTaskThatStopsRepeatingStaysOpen() {
+	fun changingRuleKeepsHistoryAndUndoRemovesOnlyTheSelectedCompletion() {
+		val db = database()
 		val id = db.insertTask("Stretch", at(2, 9), Recurrence.DAILY)
-		assertTrue(db.markDone(id, localDate(at(3, 0)), at(3, 10)))
-		assertTrue(db.updateTask(id, "Stretch", Recurrence.NONE, at(4, 11)))
+		assertTrue(db.markDone(id, Recurrence.DAILY, localDate(at(3)), at(3, 10)))
+		assertTrue(db.markDone(id, Recurrence.DAILY, localDate(at(4)), at(4, 10)))
+		assertTrue(db.updateTask(id, "Stretch", Recurrence.WEEKLY))
+		assertTrue(db.reopen(onDay(db, 3).single()))
+		assertTrue(onDay(db, 3).isEmpty())
+		assertEquals(at(4, 10), onDay(db, 4).single().done)
+	}
+
+	@Test
+	fun switchingBetweenOneTimeAndRecurringPreservesCompletions() {
+		val db = database()
+		val id = db.insertTask("Stretch", at(2, 9))
+		assertTrue(db.markDone(id, Recurrence.NONE, null, at(3, 10)))
+		assertTrue(db.updateTask(id, "Stretch", Recurrence.WEEKLY))
 		assertNull(db.getTask(id)?.done)
-		assertEquals(listOf(id), db.getOpenTasks(at(4, 12)).map { it.id })
-		assertEquals(
-			listOf(id),
-			db.getTasksForDay(at(3, 0), at(4, 0), at(4, 12)).map { it.id }
+		assertTrue(db.getOpenTasks(at(4, 12)).isEmpty())
+		assertTrue(db.updateTask(id, "Stretch", Recurrence.NONE))
+		assertEquals(id, db.getOpenTasks(at(4, 12)).single().id)
+		assertEquals(at(3, 10), onDay(db, 3).single { it.done != null }.done)
+	}
+
+	@Test
+	fun textOnlyUpdatePreservesTheCurrentRule() {
+		val db = database()
+		val id = db.insertTask("Stretch", at(2, 9), Recurrence.DAILY)
+		assertTrue(db.updateTask(id, "Stretch", Recurrence.WEEKLY))
+		assertTrue(db.updateTask(id, "New text", null))
+		assertEquals(Recurrence.WEEKLY, db.getTask(id)?.recurrence)
+		assertEquals("New text", db.getTask(id)?.text)
+	}
+
+	@Test
+	fun upgradesEachPreviousSchemaWithoutLosingHistoryOrReusingTaskIds() {
+		for (version in 1..3) {
+			val context = RuntimeEnvironment.getApplication()
+			context.deleteDatabase(Database.FILE_NAME)
+			context.openOrCreateDatabase(Database.FILE_NAME, 0, null).use { legacy ->
+				createLegacyDatabase(legacy, version)
+			}
+			val db = database()
+			assertEquals(at(3, 11), db.getTask(1)?.done)
+			assertEquals(
+				if (version == 1) Recurrence.NONE else Recurrence.EVERY_30_DAYS,
+				db.getTask(2)?.recurrence
+			)
+			assertEquals(
+				if (version == 1) listOf(at(3, 11)) else listOf(at(3, 11), at(4, 11)),
+				db.getDoneTimestamps(at(2), at(5)).sorted()
+			)
+			assertTrue(db.insertTask("New task") > 3L)
+			db.removeTask(2)
+			assertEquals(listOf(at(3, 11)), db.getDoneTimestamps(at(2), at(5)))
+		}
+	}
+
+	private fun createLegacyDatabase(db: SQLiteDatabase, version: Int) {
+		db.execSQL(
+			"""CREATE TABLE tasks (_id INTEGER PRIMARY KEY AUTOINCREMENT,
+				text TEXT NOT NULL, created INTEGER NOT NULL, done INTEGER)"""
 		)
+		db.execSQL("CREATE INDEX tasks_done ON tasks (done)")
+		db.execSQL("INSERT INTO tasks VALUES (1, 'Once', ${at(2, 9)}, ${at(3, 11)})")
+		db.execSQL("INSERT INTO tasks VALUES (2, 'Repeat', ${at(2, 9)}, NULL)")
+		db.execSQL("INSERT INTO tasks VALUES (3, 'Removed', ${at(2, 9)}, NULL)")
+		db.execSQL("DELETE FROM tasks WHERE _id = 3")
+		if (version >= 2) {
+			db.execSQL("ALTER TABLE tasks ADD COLUMN recurrence TEXT NOT NULL DEFAULT 'NONE'")
+			db.execSQL("ALTER TABLE tasks ADD COLUMN start_date INTEGER")
+			db.execSQL("UPDATE tasks SET recurrence = 'MONTHLY', start_date = ${at(2)} WHERE _id = 2")
+			db.execSQL(
+				"""CREATE TABLE completions (task_id INTEGER NOT NULL REFERENCES tasks(_id)
+					ON DELETE CASCADE, due_date INTEGER NOT NULL, done INTEGER NOT NULL,
+					PRIMARY KEY (task_id, due_date))"""
+			)
+			db.execSQL("CREATE INDEX completions_done ON completions (done)")
+			db.execSQL("INSERT INTO completions VALUES (2, ${at(2)}, ${at(4, 11)})")
+		}
+		if (version >= 3) {
+			db.execSQL("ALTER TABLE tasks ADD COLUMN done_due_date INTEGER")
+		}
+		db.version = version
 	}
 
-	@Test
-	fun changingRecurrenceKeepsStartDate() {
-		val id = db.insertTask("Report", at(2, 9), Recurrence.WEEKLY)
-		assertTrue(db.updateTask(id, "Report", Recurrence.MONTHLY, at(4, 9)))
-		assertEquals(localDate(at(2, 9)), db.getTask(id)?.startDate)
-	}
+	private fun database() = Database(RuntimeEnvironment.getApplication())
 
-	@Test
-	fun oneTimeTaskStartsRepeatingToday() {
-		val id = db.insertTask("Report", now = at(2, 9))
-		assertTrue(db.updateTask(id, "Report", Recurrence.WEEKLY, at(4, 9)))
-		assertEquals(localDate(at(4, 9)), db.getTask(id)?.startDate)
-	}
+	private fun onDay(db: Database, day: Int) = db.getTasksForDay(at(day), at(day + 1), at(20, 12))
 
-	@Test
-	fun taskCheckedOnPastDayStaysOnThatDay() {
-		val once = db.insertTask("Call back", now = at(2, 9))
-		val daily = db.insertTask("Water plants", at(2, 9), Recurrence.DAILY)
-		val now = at(4, 10)
-		val done = completionTime(at(3, 0), now)
-		assertTrue(db.markDone(once, now = done))
-		assertTrue(db.markDone(daily, localDate(at(2, 0)), done))
-		val tasks = db.getTasksForDay(at(2, 0), at(3, 0), now)
-		assertEquals(setOf(once, daily), tasks.map { it.id }.toSet())
-		assertTrue(tasks.all { it.done == at(3, 0) - 1000L })
-	}
-
-	// Returns a timestamp in December 2026.
-	private fun at(day: Int, hour: Int) = Calendar.getInstance().run {
+	private fun at(day: Int, hour: Int = 0) = Calendar.getInstance().run {
 		clear()
 		set(2026, Calendar.DECEMBER, day, hour, 0)
 		timeInMillis

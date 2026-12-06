@@ -1,6 +1,7 @@
 package de.markusfisch.android.today.database
 
 import java.util.Calendar
+import java.util.TimeZone
 
 // Returns the start of the first day of the given month (0-based).
 fun monthStart(year: Int, month: Int, addMonths: Int = 0): Long =
@@ -33,3 +34,24 @@ fun dayOfMonth(timestamp: Long): Int = Calendar.getInstance().run {
 
 fun normalizeTaskText(text: CharSequence?): String? =
 	text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+
+// Use UTC midnight as a calendar-day key so interval arithmetic uses whole days.
+internal const val DAY = 24 * 60 * 60 * 1000L
+
+fun localDate(time: Long): Long = Calendar.getInstance().run {
+	timeInMillis = time
+	localDate(get(Calendar.YEAR), get(Calendar.MONTH), get(Calendar.DAY_OF_MONTH))
+}
+
+fun localDate(year: Int, month: Int, day: Int): Long = utcCalendar().run {
+	clear()
+	set(year, month, day)
+	timeInMillis
+}
+
+internal fun localDayStart(day: Long): Long = utcCalendar().run {
+	timeInMillis = day
+	dayStart(get(Calendar.YEAR), get(Calendar.MONTH), get(Calendar.DAY_OF_MONTH))
+}
+
+private fun utcCalendar() = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
