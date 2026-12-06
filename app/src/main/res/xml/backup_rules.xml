@@ -1,3 +1,4 @@
 <full-backup-content>
 	<include domain="root" path="."/>
+	<include domain="database" path="tasks.db"/>
 </full-backup-content>
