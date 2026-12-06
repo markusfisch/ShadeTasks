@@ -207,54 +207,19 @@ class Database(context: Context) {
 					$COMPLETION_TASK INTEGER NOT NULL REFERENCES $TASKS($TASKS_ID) ON DELETE CASCADE,
 					$COMPLETION_DONE TIMESTAMP NOT NULL)"""
 			)
-			db.createIndexes()
+			db.execSQL("CREATE INDEX tasks_by_done ON $TASKS ($TASKS_DONE)")
+			db.execSQL(
+				"""CREATE INDEX completions_by_task_and_done
+					ON $COMPLETIONS ($COMPLETION_TASK, $COMPLETION_DONE)"""
+			)
+			db.execSQL("CREATE INDEX completions_by_done ON $COMPLETIONS ($COMPLETION_DONE)")
 		}
 
-		override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-			db.execSQL("ALTER TABLE $TASKS RENAME TO $OLD_TASKS")
-			if (oldVersion >= 2) {
-				db.execSQL("ALTER TABLE $COMPLETIONS RENAME TO $OLD_COMPLETIONS")
-			}
-			onCreate(db)
-
-			val interval = if (oldVersion == 1) "0" else """
-				CASE $OLD_TASKS_REPEAT WHEN 'DAILY' THEN 1 WHEN 'WEEKLY' THEN 7
-					WHEN 'MONTHLY' THEN 30 ELSE 0 END
-			"""
-			db.execSQL(
-				"""INSERT INTO $TASKS ($TASKS_ID, $TASKS_TEXT, $TASKS_CREATED, $TASKS_DONE, $TASKS_INTERVAL)
-					SELECT $TASKS_ID, $TASKS_TEXT, $TASKS_CREATED, $TASKS_DONE, $interval FROM $OLD_TASKS"""
-			)
-			// Keep deleted IDs reserved for notification intents issued before the upgrade.
-			db.execSQL(
-				"""INSERT INTO sqlite_sequence (name, seq)
-					SELECT '$TASKS', seq FROM sqlite_sequence WHERE name = '$OLD_TASKS'
-					AND NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = '$TASKS')"""
-			)
-			db.execSQL(
-				"""UPDATE sqlite_sequence SET seq = MAX(seq, COALESCE(
-					(SELECT seq FROM sqlite_sequence WHERE name = '$OLD_TASKS'), 0))
-					WHERE name = '$TASKS'"""
-			)
-			if (oldVersion >= 2) {
-				db.execSQL(
-					"""INSERT INTO $COMPLETIONS ($COMPLETION_TASK, $COMPLETION_DONE)
-						SELECT $OLD_COMPLETION_TASK, $OLD_COMPLETION_DONE FROM $OLD_COMPLETIONS"""
-				)
-				db.execSQL("DROP TABLE $OLD_COMPLETIONS")
-			}
-			db.execSQL("DROP TABLE $OLD_TASKS")
-		}
-
-		private fun SQLiteDatabase.createIndexes() {
-			execSQL("CREATE INDEX tasks_by_done ON $TASKS ($TASKS_DONE)")
-			execSQL("CREATE INDEX completions_by_task_and_done ON $COMPLETIONS ($COMPLETION_TASK, $COMPLETION_DONE)")
-			execSQL("CREATE INDEX completions_by_done ON $COMPLETIONS ($COMPLETION_DONE)")
-		}
+		override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
 	}
 
 	companion object {
-		private const val SCHEMA_VERSION = 4
+		private const val SCHEMA_VERSION = 1
 		const val FILE_NAME = "tasks.db"
 		const val TASKS = "tasks"
 		const val TASKS_ID = "_id"
@@ -269,12 +234,6 @@ class Database(context: Context) {
 		private const val COMPLETION_DONE = "done"
 		private const val COMPLETED_AT = "completed_at"
 		private const val COMPLETED_ID = "completion_id"
-
-		private const val OLD_TASKS = "old_tasks"
-		private const val OLD_COMPLETIONS = "old_completions"
-		private const val OLD_TASKS_REPEAT = "recurrence"
-		private const val OLD_COMPLETION_TASK = "task_id"
-		private const val OLD_COMPLETION_DONE = "done"
 	}
 }
 
