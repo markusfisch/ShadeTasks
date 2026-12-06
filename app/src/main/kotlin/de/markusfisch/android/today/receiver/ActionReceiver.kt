@@ -4,6 +4,7 @@ import android.app.RemoteInput
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.database.sqlite.SQLiteException
 import android.widget.Toast
 import de.markusfisch.android.today.R
 import de.markusfisch.android.today.app.db
@@ -41,7 +42,20 @@ class ActionReceiver : BroadcastReceiver() {
 			ACTION_ADD -> {
 				val text = RemoteInput.getResultsFromIntent(intent)
 					?.getCharSequence(KEY_TASK_TEXT)
-				normalizeTaskText(text)?.let { db.insertTask(it) > 0L } ?: false
+				val normalized = normalizeTaskText(text)
+				if (normalized == null) {
+					false
+				} else {
+					val saved = try {
+						db.insertTask(normalized) > 0L
+					} catch (_: SQLiteException) {
+						false
+					}
+					if (!saved) {
+						Toast.makeText(context, R.string.task_save_failed, Toast.LENGTH_SHORT).show()
+					}
+					saved
+				}
 			}
 
 			ACTION_RESTORE -> false

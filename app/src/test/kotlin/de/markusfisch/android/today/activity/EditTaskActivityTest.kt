@@ -1,7 +1,9 @@
 package de.markusfisch.android.today.activity
 
+import android.app.RemoteInput
 import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
+import android.os.Bundle
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
@@ -9,6 +11,8 @@ import de.markusfisch.android.today.R
 import de.markusfisch.android.today.app.db
 import de.markusfisch.android.today.database.Database
 import de.markusfisch.android.today.database.Recurrence
+import de.markusfisch.android.today.notification.KEY_TASK_TEXT
+import de.markusfisch.android.today.receiver.ActionReceiver
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
@@ -20,6 +24,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAlertDialog
+import org.robolectric.shadows.ShadowToast
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -72,7 +77,7 @@ class EditTaskActivityTest {
 	}
 
 	@Test
-	fun rejectedInsertKeepsDraftAndShowsError() {
+	fun rejectedInsertShowsErrorInEditorAndInlineReply() {
 		Robolectric.buildActivity(EditTaskActivity::class.java).setup().use {
 			val activity = it.get()
 			SQLiteDatabase.openDatabase(
@@ -86,11 +91,29 @@ class EditTaskActivityTest {
 				)
 				try {
 					assertFailedSaveKeepsDraft(activity)
+					assertFailedInlineReplyShowsError()
 				} finally {
 					database.execSQL("DROP TRIGGER reject_insert")
 				}
 			}
 		}
+	}
+
+	private fun assertFailedInlineReplyShowsError() {
+		val context = RuntimeEnvironment.getApplication()
+		val intent = Intent(context, ActionReceiver::class.java)
+			.setAction(ActionReceiver.ACTION_ADD)
+		RemoteInput.addResultsToIntent(
+			arrayOf(RemoteInput.Builder(KEY_TASK_TEXT).build()),
+			intent,
+			Bundle().apply { putCharSequence(KEY_TASK_TEXT, "Unsaved task") }
+		)
+		val openTasks = db.getOpenTasks()
+
+		ActionReceiver().onReceive(context, intent)
+
+		assertEquals(context.getString(R.string.task_save_failed), ShadowToast.getTextOfLatestToast())
+		assertEquals(openTasks, db.getOpenTasks())
 	}
 
 	private fun assertFailedSaveKeepsDraft(activity: EditTaskActivity) {
