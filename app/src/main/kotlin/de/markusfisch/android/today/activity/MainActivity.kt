@@ -163,8 +163,10 @@ class MainActivity : Activity() {
 			DateFormat.getBestDateTimePattern(Locale.getDefault(), "MMMMyyyy"),
 			from
 		)
-		monthView.setMonth(year, month, day)
-		monthView.setMarkedDays(
+		monthView.setMonth(
+			year,
+			month,
+			day,
 			db.getDoneTimestamps(from, monthStart(year, month, 1))
 				.map { dayOfMonth(it) }
 				.toSet()

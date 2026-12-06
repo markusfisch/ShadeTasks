@@ -35,7 +35,12 @@ class MonthView(context: Context, attrs: AttributeSet?) :
 		repeat(6) { addWeekRow() }
 	}
 
-	fun setMonth(year: Int, month: Int, selectedDay: Int) {
+	fun setMonth(
+		year: Int,
+		month: Int,
+		selectedDay: Int,
+		markedDays: Set<Int>
+	) {
 		this.year = year
 		this.month = month
 		val cal = Calendar.getInstance()
@@ -48,12 +53,7 @@ class MonthView(context: Context, attrs: AttributeSet?) :
 			now.get(Calendar.MONTH) == month
 		) now.get(Calendar.DAY_OF_MONTH) else 0
 		this.selectedDay = selectedDay
-		markedDays = emptySet()
-		update()
-	}
-
-	fun setMarkedDays(days: Set<Int>) {
-		markedDays = days
+		this.markedDays = markedDays
 		update()
 	}
 
