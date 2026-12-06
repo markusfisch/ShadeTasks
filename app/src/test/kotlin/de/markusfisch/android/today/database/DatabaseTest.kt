@@ -66,6 +66,27 @@ class DatabaseTest {
 	}
 
 	@Test
+	fun completionsOnlyHideTheirOwnTaskAndInterval() {
+		val db = database()
+		val daily = db.insertTask("Water plants", at(2, 9), Recurrence.DAILY)
+		val weekly = db.insertTask("Stretch", at(2, 9), Recurrence.WEEKLY)
+		val monthly = db.insertTask("Backup", at(2, 9), Recurrence.EVERY_30_DAYS)
+		// The daily completion falls into the intervals of the other
+		// tasks, but must not hide them.
+		assertTrue(db.markDone(daily, Recurrence.DAILY, localDate(at(3)), at(3, 10)))
+		assertTrue(db.markDone(weekly, Recurrence.WEEKLY, localDate(at(2)), at(2, 10)))
+		assertEquals(monthly, db.getOpenTasks(at(3, 12)).single().id)
+		assertEquals(
+			listOf(daily, monthly),
+			db.getOpenTasks(at(4, 12)).map { it.id }.sorted()
+		)
+		assertEquals(
+			listOf(daily, weekly, monthly),
+			db.getOpenTasks(at(9, 12)).map { it.id }.sorted()
+		)
+	}
+
+	@Test
 	fun changingRuleKeepsHistoryAndUndoRemovesOnlyTheSelectedCompletion() {
 		val db = database()
 		val id = db.insertTask("Stretch", at(2, 9), Recurrence.DAILY)

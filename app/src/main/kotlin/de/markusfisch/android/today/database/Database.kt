@@ -99,24 +99,55 @@ class Database(context: Context) {
 	private fun getOpenTasksForDate(
 		day: Long,
 		today: Long
-	): List<Task> = db.rawQuery(
-		"""SELECT * FROM $TASKS WHERE $TASKS_DONE IS NULL AND $TASKS_CREATED < ?
-			ORDER BY $TASKS_CREATED DESC, $TASKS_ID DESC""",
-		arrayOf(localDayStart(day + DAY).toString())
-	).use { cursor ->
-		buildList {
-			while (cursor.moveToNext()) {
-				val task = cursor.toTask()
-				val start = task.intervalStart(day)
-				if (start == null) {
-					if (day <= today) add(task)
-				} else if (!hasCompletion(task, start)) {
-					add(
-						task.copy(
-							intervalStart = start,
-							planned = day > today
-						)
-					)
+	): List<Task> {
+		val candidates = db.rawQuery(
+			"""SELECT * FROM $TASKS WHERE $TASKS_DONE IS NULL AND $TASKS_CREATED < ?
+				ORDER BY $TASKS_CREATED DESC, $TASKS_ID DESC""",
+			arrayOf(localDayStart(day + DAY).toString())
+		).use { cursor ->
+			buildList {
+				while (cursor.moveToNext()) {
+					val task = cursor.toTask()
+					add(task to task.intervalStart(day))
+				}
+			}
+		}
+		val completed = getTasksCompletedIn(
+			candidates.mapNotNull { (task, start) ->
+				start?.let { task to it }
+			}
+		)
+		return candidates.mapNotNull { (task, start) ->
+			when {
+				start == null -> task.takeIf { day <= today }
+				task.id in completed -> null
+				else -> task.copy(intervalStart = start, planned = day > today)
+			}
+		}
+	}
+
+	// Returns the ids of the tasks that have a completion in the interval
+	// paired with them, using one query for all of them.
+	private fun getTasksCompletedIn(
+		intervals: List<Pair<Task, Long>>
+	): Set<Long> {
+		if (intervals.isEmpty()) return emptySet()
+		val spans = intervals.associate { (task, start) ->
+			task.id to intervalSpan(task, start)
+		}
+		val from = spans.values.minOf { it.from }
+		val to = spans.values.maxOf { it.to }
+		return db.rawQuery(
+			"""SELECT $COMPLETION_TASK, $COMPLETION_DONE FROM $COMPLETIONS
+				WHERE $COMPLETION_DONE >= ? AND $COMPLETION_DONE < ?""",
+			arrayOf(from.toString(), to.toString())
+		).use { cursor ->
+			buildSet {
+				while (cursor.moveToNext()) {
+					val id = cursor.getLong(0)
+					val span = spans[id] ?: continue
+					val done = cursor.getLong(1)
+					if (done >= span.from && done < span.to) add(id)
 				}
 			}
 		}
@@ -125,15 +156,28 @@ class Database(context: Context) {
 	private fun hasCompletion(
 		task: Task,
 		start: Long
-	): Boolean = db.rawQuery(
-		"""SELECT 1 FROM $COMPLETIONS WHERE $COMPLETION_TASK = ?
-			AND $COMPLETION_DONE >= ? AND $COMPLETION_DONE < ? LIMIT 1""",
-		arrayOf(
-			task.id.toString(),
-			localDayStart(start).toString(),
-			localDayStart(start + task.recurrence.days * DAY).toString()
-		)
-	).use { it.moveToFirst() }
+	): Boolean {
+		val span = intervalSpan(task, start)
+		return db.rawQuery(
+			"""SELECT 1 FROM $COMPLETIONS WHERE $COMPLETION_TASK = ?
+				AND $COMPLETION_DONE >= ? AND $COMPLETION_DONE < ? LIMIT 1""",
+			arrayOf(
+				task.id.toString(),
+				span.from.toString(),
+				span.to.toString()
+			)
+		).use { it.moveToFirst() }
+	}
+
+	// Returns the local time span of the interval that begins on the
+	// given date.
+	private fun intervalSpan(task: Task, start: Long) = TimeSpan(
+		localDayStart(start),
+		localDayStart(start + task.recurrence.days * DAY)
+	)
+
+	// A span of time from "from" (inclusive) to "to" (exclusive).
+	private class TimeSpan(val from: Long, val to: Long)
 
 	private fun insertCompletion(taskId: Long, done: Long) {
 		db.insertOrThrow(COMPLETIONS, null, ContentValues().apply {
