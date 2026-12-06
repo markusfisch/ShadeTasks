@@ -259,7 +259,14 @@ class Database(context: Context) {
 			db.execSQL("CREATE INDEX completions_by_done ON $COMPLETIONS ($COMPLETION_DONE)")
 		}
 
-		override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+		// Every schema change needs a migration step here. Until there is
+		// one, fail loudly rather than open a database with the wrong
+		// schema.
+		override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+			throw IllegalStateException(
+				"No migration from schema version $oldVersion to $newVersion"
+			)
+		}
 	}
 
 	companion object {
