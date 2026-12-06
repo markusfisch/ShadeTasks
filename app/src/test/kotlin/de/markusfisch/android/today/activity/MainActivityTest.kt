@@ -16,6 +16,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowToast
 import java.util.Calendar
 import java.util.TimeZone
 
@@ -82,6 +83,28 @@ class MainActivityTest {
 			assertEquals(id, list.adapter.getItemId(list.count - 1))
 			val openRow = list.adapter.getView(list.count - 1, null, list)
 			assertEquals(false, openRow.findViewById<CheckBox>(R.id.done).isChecked)
+		}
+	}
+
+	@Test
+	fun failedCompletionExplainsTheRefreshedList() {
+		val id = db.insertTask("Call back")
+		taskId = id
+		Robolectric.buildActivity(MainActivity::class.java).setup().use {
+			val list = it.get().findViewById<ListView>(R.id.task_list)
+			val position = (0 until list.count).first { position ->
+				list.adapter.getItemId(position) == id
+			}
+			val row = list.adapter.getView(position, null, list)
+			// Complete the task elsewhere, so the shown row is stale.
+			db.markDone(id, Recurrence.NONE, null)
+
+			row.findViewById<CheckBox>(R.id.done).performClick()
+
+			assertEquals(
+				it.get().getString(R.string.task_list_updated),
+				ShadowToast.getTextOfLatestToast()
+			)
 		}
 	}
 

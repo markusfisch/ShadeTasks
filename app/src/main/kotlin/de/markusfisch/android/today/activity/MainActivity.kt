@@ -18,6 +18,7 @@ import android.widget.CheckBox
 import android.widget.ListView
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import de.markusfisch.android.today.R
 import de.markusfisch.android.today.app.db
 import de.markusfisch.android.today.database.Task
@@ -182,13 +183,18 @@ class MainActivity : Activity() {
 	}
 
 	private fun setTaskDone(task: Task, done: Boolean) {
-		if (done) {
+		val changed = if (done) {
 			db.markDone(task.id, task.recurrence, task.intervalStart, completionTime(
 				dayStart(year, month, day, 1),
 				System.currentTimeMillis()
 			))
 		} else {
 			db.reopen(task)
+		}
+		// The task changed elsewhere, for example in the notification.
+		// The refreshed list resets the checkbox, so say why.
+		if (!changed) {
+			Toast.makeText(this, R.string.task_list_updated, Toast.LENGTH_SHORT).show()
 		}
 		postTaskNotification()
 		updateCalendar()
