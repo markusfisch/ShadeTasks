@@ -8,6 +8,7 @@ import android.widget.EditText
 import de.markusfisch.android.today.R
 import de.markusfisch.android.today.app.db
 import de.markusfisch.android.today.database.Database
+import de.markusfisch.android.today.database.Recurrence
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
@@ -32,6 +33,23 @@ class EditTaskActivityTest {
 			db.removeTask(id)
 			assertFailedSaveKeepsDraft(it.get())
 		}
+	}
+
+	@Test
+	fun recurrenceLabelsMatchEnumOrder() {
+		val labels = RuntimeEnvironment.getApplication().resources
+			.getStringArray(R.array.recurrences).toList()
+		assertEquals(
+			Recurrence.entries.map {
+				when (it) {
+					Recurrence.NONE -> "Does not repeat"
+					Recurrence.DAILY -> "Daily"
+					Recurrence.WEEKLY -> "Weekly"
+					Recurrence.EVERY_30_DAYS -> "Every 30 days"
+				}
+			},
+			labels
+		)
 	}
 
 	@Test
