@@ -1,16 +1,21 @@
 package de.markusfisch.android.today.activity
 
+import android.content.Intent
+import android.database.sqlite.SQLiteDatabase
 import android.os.Bundle
 import android.os.SystemClock
 import android.widget.CheckBox
 import android.widget.ListView
 import de.markusfisch.android.today.R
 import de.markusfisch.android.today.app.db
+import de.markusfisch.android.today.database.Database
 import de.markusfisch.android.today.database.Recurrence
 import de.markusfisch.android.today.database.localDate
+import de.markusfisch.android.today.receiver.ActionReceiver
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -105,6 +110,51 @@ class MainActivityTest {
 				it.get().getString(R.string.task_list_updated),
 				ShadowToast.getTextOfLatestToast()
 			)
+		}
+	}
+
+	@Test
+	fun rejectedCompletionShowsErrorInAppAndNotification() {
+		val id = db.insertTask("Call back")
+		taskId = id
+		Robolectric.buildActivity(MainActivity::class.java).setup().use {
+			val activity = it.get()
+			SQLiteDatabase.openDatabase(
+				activity.getDatabasePath(Database.FILE_NAME).path,
+				null,
+				SQLiteDatabase.OPEN_READWRITE
+			).use { database ->
+				database.execSQL(
+					"""CREATE TRIGGER reject_update BEFORE UPDATE ON ${Database.TASKS}
+						BEGIN SELECT RAISE(ABORT, 'rejected'); END"""
+				)
+				try {
+					val list = activity.findViewById<ListView>(R.id.task_list)
+					val position = (0 until list.count).first { position ->
+						list.adapter.getItemId(position) == id
+					}
+					list.adapter.getView(position, null, list)
+						.findViewById<CheckBox>(R.id.done).performClick()
+					assertEquals(
+						activity.getString(R.string.task_save_failed),
+						ShadowToast.getTextOfLatestToast()
+					)
+
+					ShadowToast.reset()
+					val intent = Intent(activity, ActionReceiver::class.java)
+						.setAction(ActionReceiver.ACTION_DONE)
+						.putExtra(ActionReceiver.EXTRA_TASK_ID, id)
+						.putExtra(ActionReceiver.EXTRA_INTERVAL_DAYS, 0)
+					ActionReceiver().onReceive(activity, intent)
+					assertEquals(
+						activity.getString(R.string.task_save_failed),
+						ShadowToast.getTextOfLatestToast()
+					)
+					assertNull(db.getTask(id)?.done)
+				} finally {
+					database.execSQL("DROP TRIGGER reject_update")
+				}
+			}
 		}
 	}
 

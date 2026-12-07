@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.database.sqlite.SQLiteException
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -189,27 +190,32 @@ class MainActivity : Activity() {
 	}
 
 	private fun setTaskDone(task: Task, done: Boolean) {
-		val changed = if (done) {
-			db.markDone(
-				task.id,
-				task.recurrence,
-				task.intervalStart,
-				completionTime(
-					dayStart(year, month, day, 1),
-					System.currentTimeMillis()
+		val changed = try {
+			if (done) {
+				db.markDone(
+					task.id,
+					task.recurrence,
+					task.intervalStart,
+					completionTime(
+						dayStart(year, month, day, 1),
+						System.currentTimeMillis()
+					)
 				)
-			)
-		} else {
-			db.reopen(task)
+			} else {
+				db.reopen(task)
+			}
+		} catch (_: SQLiteException) {
+			null
 		}
-		// The task changed elsewhere, for example in the notification.
 		// The refreshed list resets the checkbox, so say why.
-		if (!changed) {
-			Toast.makeText(
-				this,
-				R.string.task_list_updated,
-				Toast.LENGTH_SHORT
-			).show()
+		val message = when (changed) {
+			null -> R.string.task_save_failed
+			// The task changed elsewhere, for example in the notification.
+			false -> R.string.task_list_updated
+			true -> null
+		}
+		message?.let {
+			Toast.makeText(this, it, Toast.LENGTH_SHORT).show()
 		}
 		postTaskNotification()
 		updateCalendar()

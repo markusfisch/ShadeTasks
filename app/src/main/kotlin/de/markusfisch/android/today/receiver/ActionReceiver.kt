@@ -8,6 +8,7 @@ import android.database.sqlite.SQLiteException
 import android.widget.Toast
 import de.markusfisch.android.today.R
 import de.markusfisch.android.today.app.db
+import de.markusfisch.android.today.database.Recurrence
 import de.markusfisch.android.today.database.localDate
 import de.markusfisch.android.today.database.normalizeTaskText
 import de.markusfisch.android.today.notification.KEY_TASK_TEXT
@@ -36,7 +37,7 @@ class ActionReceiver : BroadcastReceiver() {
 							Toast.LENGTH_SHORT
 						).show()
 					} else if (
-						db.markDone(id, task.recurrence, intervalStart, now)
+						markDone(context, id, task.recurrence, intervalStart, now)
 					) {
 						val pending = goAsync()
 						context.showTaskCompletion(
@@ -83,6 +84,23 @@ class ActionReceiver : BroadcastReceiver() {
 		if (changed) {
 			dispatchTaskChange()
 		}
+	}
+
+	private fun markDone(
+		context: Context,
+		id: Long,
+		recurrence: Recurrence,
+		intervalStart: Long?,
+		now: Long
+	): Boolean = try {
+		db.markDone(id, recurrence, intervalStart, now)
+	} catch (_: SQLiteException) {
+		Toast.makeText(
+			context,
+			R.string.task_save_failed,
+			Toast.LENGTH_SHORT
+		).show()
+		false
 	}
 
 	companion object {
