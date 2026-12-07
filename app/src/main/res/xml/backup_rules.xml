@@ -1,4 +1,5 @@
+<!-- Only the tasks. Whether the app asked for the notification permission
+	belongs to this device: restored, it would never ask on a new one. -->
 <full-backup-content>
-	<include domain="root" path="."/>
 	<include domain="database" path="tasks.db"/>
 </full-backup-content>
