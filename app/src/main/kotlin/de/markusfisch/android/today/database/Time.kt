@@ -49,12 +49,17 @@ fun normalizeTaskText(text: CharSequence?): String? {
 	return normalized.takeIf { it.isNotEmpty() }
 }
 
-// Use UTC midnight as a calendar-day key so interval arithmetic uses whole days.
+// Use UTC midnight as a calendar-day key so interval arithmetic uses
+// whole days.
 internal const val DAY = 24 * 60 * 60 * 1000L
 
 fun localDate(time: Long): Long = Calendar.getInstance().run {
 	timeInMillis = time
-	localDate(get(Calendar.YEAR), get(Calendar.MONTH), get(Calendar.DAY_OF_MONTH))
+	localDate(
+		get(Calendar.YEAR),
+		get(Calendar.MONTH),
+		get(Calendar.DAY_OF_MONTH)
+	)
 }
 
 fun localDate(year: Int, month: Int, day: Int): Long = utcCalendar().run {
@@ -65,7 +70,11 @@ fun localDate(year: Int, month: Int, day: Int): Long = utcCalendar().run {
 
 internal fun localDayStart(day: Long): Long = utcCalendar().run {
 	timeInMillis = day
-	dayStart(get(Calendar.YEAR), get(Calendar.MONTH), get(Calendar.DAY_OF_MONTH))
+	dayStart(
+		get(Calendar.YEAR),
+		get(Calendar.MONTH),
+		get(Calendar.DAY_OF_MONTH)
+	)
 }
 
 private fun utcCalendar() = Calendar.getInstance(TimeZone.getTimeZone("UTC"))

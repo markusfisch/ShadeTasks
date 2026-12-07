@@ -10,5 +10,7 @@ data class Task(
 	val completionId: Long? = null,
 	val planned: Boolean = false
 ) {
-	fun intervalStart(day: Long): Long? = recurrence.intervalStart(localDate(created), day)
+	fun intervalStart(day: Long): Long? = recurrence.intervalStart(
+		localDate(created), day
+	)
 }

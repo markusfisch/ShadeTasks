@@ -29,8 +29,8 @@ class Database(context: Context) {
 		// repeating.
 		val done = task.done
 		val startsRepeating = recurrence != null &&
-			recurrence != Recurrence.NONE &&
-			task.recurrence == Recurrence.NONE
+				recurrence != Recurrence.NONE &&
+				task.recurrence == Recurrence.NONE
 		if (startsRepeating && done != null) {
 			insertCompletion(id, done)
 		}
@@ -60,8 +60,10 @@ class Database(context: Context) {
 			return@inTransaction false
 		}
 		if (intervalStart == null) {
-			update(TASKS, ContentValues().apply { put(TASKS_DONE, now) },
-				"$TASKS_ID = ?", arrayOf(id.toString())) > 0
+			update(
+				TASKS, ContentValues().apply { put(TASKS_DONE, now) },
+				"$TASKS_ID = ?", arrayOf(id.toString())
+			) > 0
 		} else if (hasCompletion(task, intervalStart)) {
 			false
 		} else {
@@ -259,10 +261,11 @@ class Database(context: Context) {
 			db.execSQL("CREATE INDEX completions_by_done ON $COMPLETIONS ($COMPLETION_DONE)")
 		}
 
-		// Every schema change needs a migration step here. Until there is
-		// one, fail loudly rather than open a database with the wrong
-		// schema.
-		override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+		override fun onUpgrade(
+			db: SQLiteDatabase,
+			oldVersion: Int,
+			newVersion: Int
+		) {
 			throw IllegalStateException(
 				"No migration from schema version $oldVersion to $newVersion"
 			)
@@ -271,6 +274,7 @@ class Database(context: Context) {
 
 	companion object {
 		private const val SCHEMA_VERSION = 1
+
 		const val FILE_NAME = "tasks.db"
 		const val TASKS = "tasks"
 		const val TASKS_ID = "_id"
@@ -288,7 +292,9 @@ class Database(context: Context) {
 	}
 }
 
-private inline fun <T> SQLiteDatabase.inTransaction(action: SQLiteDatabase.() -> T): T {
+private inline fun <T> SQLiteDatabase.inTransaction(
+	action: SQLiteDatabase.() -> T
+): T {
 	beginTransaction()
 	try {
 		val result = action()
@@ -307,5 +313,7 @@ private fun Cursor.toTask(): Task = Task(
 	getString(getColumnIndexOrThrow(Database.TASKS_TEXT)),
 	getLong(getColumnIndexOrThrow(Database.TASKS_CREATED)),
 	longOrNull(getColumnIndexOrThrow(Database.TASKS_DONE)),
-	Recurrence.entries.first { it.days == getInt(getColumnIndexOrThrow(Database.TASKS_INTERVAL)) }
+	Recurrence.entries.first {
+		it.days == getInt(getColumnIndexOrThrow(Database.TASKS_INTERVAL))
+	}
 )

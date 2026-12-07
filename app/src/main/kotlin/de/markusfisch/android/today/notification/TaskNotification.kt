@@ -23,16 +23,12 @@ import de.markusfisch.android.today.database.Task
 import de.markusfisch.android.today.receiver.ActionReceiver
 import de.markusfisch.android.today.receiver.scheduleTaskRefresh
 
-// Custom notification views are limited in height, so only this many
-// tasks fit.
 const val MAX_VISIBLE_TASKS = 5
 const val KEY_TASK_TEXT = "task_text"
 
 private const val CHANNEL_TASKS = "tasks"
 private const val NOTIFICATION_ID = 1
 
-// Request codes need to be unique per PendingIntent so that one
-// doesn't replace another.
 private const val REQUEST_OPEN = 1
 private const val REQUEST_ADD = 2
 private const val REQUEST_RESTORE = 3
@@ -93,10 +89,15 @@ private fun Context.buildTaskNotification(): Notification {
 	val openTasks = db.getOpenTasks()
 	val openCount = openTasks.size
 	val feedback = recentlyCompleted.filter { completed ->
-		openTasks.none { it.id == completed.id && it.intervalStart == completed.intervalStart }
+		openTasks.none {
+			it.id == completed.id &&
+					it.intervalStart == completed.intervalStart
+		}
 	}
 	val tasks = (openTasks + feedback)
-		.sortedWith(compareByDescending<Task> { it.created }.thenByDescending { it.id })
+		.sortedWith(compareByDescending<Task> {
+			it.created
+		}.thenByDescending { it.id })
 		.take(MAX_VISIBLE_TASKS)
 
 	val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -144,7 +145,9 @@ private fun Context.buildTaskNotification(): Notification {
 		.setStyle(Notification.DecoratedCustomViewStyle())
 		.setCustomBigContentView(buildTaskList(tasks, openCount))
 	// Feedback rows are already done, so don't preview one of them.
-	tasks.firstOrNull { it.done == null }?.let { builder.setContentText(it.text) }
+	tasks.firstOrNull { it.done == null }?.let {
+		builder.setContentText(it.text)
+	}
 	return builder.build()
 }
 
@@ -194,9 +197,15 @@ private fun Context.buildTaskList(
 				row.setCompoundButtonChecked(R.id.check, true)
 				row.setBoolean(R.id.check, "setEnabled", false)
 			} else {
-				row.setImageViewResource(R.id.check, R.drawable.ic_check_box_checked)
+				row.setImageViewResource(
+					R.id.check,
+					R.drawable.ic_check_box_checked
+				)
 			}
-			row.setContentDescription(R.id.check, getString(R.string.task_completed))
+			row.setContentDescription(
+				R.id.check,
+				getString(R.string.task_completed)
+			)
 		}
 		row.setOnClickPendingIntent(
 			R.id.text,
@@ -205,7 +214,9 @@ private fun Context.buildTaskList(
 				REQUEST_EDIT,
 				Intent(this, EditTaskActivity::class.java)
 					.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-					.setData(Uri.fromParts("today-task", task.id.toString(), null))
+					.setData(
+						Uri.fromParts("today-task", task.id.toString(), null)
+					)
 					.putExtra(EditTaskActivity.EXTRA_TASK_ID, task.id),
 				PendingIntent.FLAG_IMMUTABLE or
 						PendingIntent.FLAG_UPDATE_CURRENT
@@ -238,14 +249,24 @@ private fun Context.actionPendingIntent(
 	val intent = Intent(this, ActionReceiver::class.java).setAction(action)
 	if (task != null) {
 		intent.data = Uri.fromParts(
-			"today-task", task.id.toString(), "${task.recurrence.days}/${task.intervalStart}"
+			"today-task",
+			task.id.toString(),
+			"${task.recurrence.days}/${task.intervalStart}"
 		)
 		intent.putExtra(ActionReceiver.EXTRA_TASK_ID, task.id)
-		intent.putExtra(ActionReceiver.EXTRA_INTERVAL_DAYS, task.recurrence.days)
-		task.intervalStart?.let { intent.putExtra(ActionReceiver.EXTRA_INTERVAL_START, it) }
+		intent.putExtra(
+			ActionReceiver.EXTRA_INTERVAL_DAYS,
+			task.recurrence.days
+		)
+		task.intervalStart?.let {
+			intent.putExtra(ActionReceiver.EXTRA_INTERVAL_START, it)
+		}
 	}
 	return PendingIntent.getBroadcast(
-		this, requestCode, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+		this,
+		requestCode,
+		intent,
+		PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
 	)
 }
 

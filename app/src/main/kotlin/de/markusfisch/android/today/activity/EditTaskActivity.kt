@@ -7,8 +7,8 @@ import android.os.Bundle
 import android.text.Editable
 import android.text.InputFilter
 import android.text.TextWatcher
-import android.view.inputmethod.EditorInfo
 import android.view.View
+import android.view.inputmethod.EditorInfo
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
@@ -40,15 +40,23 @@ class EditTaskActivity : Activity() {
 		setContentView(R.layout.activity_edit_task)
 		if (taskId == 0L) setTitle(R.string.new_task)
 		val textView = findViewById<EditText>(R.id.text)
-		textView.filters = arrayOf(InputFilter.LengthFilter(MAX_TASK_TEXT_LENGTH))
+		textView.filters = arrayOf(
+			InputFilter.LengthFilter(MAX_TASK_TEXT_LENGTH)
+		)
 		val saveButton = findViewById<Button>(R.id.save)
 		repeat = findViewById(R.id.recurrence)
 		repeat.adapter = ArrayAdapter.createFromResource(
 			this, R.array.recurrences, android.R.layout.simple_spinner_item
-		).apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+		).apply {
+			setDropDownViewResource(
+				android.R.layout.simple_spinner_dropdown_item
+			)
+		}
 
 		initialRecurrence = Recurrence.entries[
-			state?.getInt(STATE_INITIAL_RECURRENCE) ?: (task?.recurrence ?: Recurrence.NONE).ordinal
+			state?.getInt(STATE_INITIAL_RECURRENCE) ?: (
+					task?.recurrence ?: Recurrence.NONE
+					).ordinal
 		]
 		if (state == null) {
 			textView.setText(task?.text)
@@ -82,7 +90,9 @@ class EditTaskActivity : Activity() {
 			visibility = if (task == null) View.GONE else View.VISIBLE
 			setOnClickListener { askToRemove() }
 		}
-		if (task != null && state?.getBoolean(STATE_ASKING_TO_REMOVE) == true) {
+		if (task != null &&
+			state?.getBoolean(STATE_ASKING_TO_REMOVE) == true
+		) {
 			askToRemove()
 		}
 	}
@@ -97,7 +107,10 @@ class EditTaskActivity : Activity() {
 	override fun onSaveInstanceState(outState: Bundle) {
 		super.onSaveInstanceState(outState)
 		outState.putInt(STATE_INITIAL_RECURRENCE, initialRecurrence.ordinal)
-		outState.putBoolean(STATE_ASKING_TO_REMOVE, removeDialog?.isShowing == true)
+		outState.putBoolean(
+			STATE_ASKING_TO_REMOVE,
+			removeDialog?.isShowing == true
+		)
 	}
 
 	// Removing a task also deletes its history, so confirm first.
@@ -120,7 +133,11 @@ class EditTaskActivity : Activity() {
 			if (taskId == 0L) {
 				db.insertTask(normalized, recurrence = recurrence) > 0L
 			} else {
-				db.updateTask(taskId, normalized, recurrence.takeIf { it != initialRecurrence })
+				db.updateTask(
+					taskId,
+					normalized,
+					recurrence.takeIf { it != initialRecurrence }
+				)
 			}
 		} catch (_: SQLiteException) {
 			false
@@ -143,6 +160,7 @@ class EditTaskActivity : Activity() {
 
 	companion object {
 		const val EXTRA_TASK_ID = "task_id"
+
 		private const val STATE_INITIAL_RECURRENCE = "initial_recurrence"
 		private const val STATE_ASKING_TO_REMOVE = "asking_to_remove"
 	}

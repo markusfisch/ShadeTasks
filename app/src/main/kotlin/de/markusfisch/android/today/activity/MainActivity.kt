@@ -55,7 +55,9 @@ class MainActivity : Activity() {
 		notificationsBanner = findViewById(R.id.notifications_banner)
 		val listView = findViewById<ListView>(R.id.task_list)
 		val calendarPane = findViewById<ScrollView>(R.id.calendar_pane)
-		val calendar = layoutInflater.inflate(R.layout.calendar_panel, calendarPane, false)
+		val calendar = layoutInflater.inflate(
+			R.layout.calendar_panel, calendarPane, false
+		)
 		if (resources.configuration.screenWidthDp >= TWO_PANE_MIN_WIDTH_DP) {
 			calendarPane.addView(calendar)
 			calendarPane.visibility = View.VISIBLE
@@ -80,8 +82,10 @@ class MainActivity : Activity() {
 		}
 		listView.adapter = adapter
 		listView.setOnItemClickListener { _, _, _, id ->
-			startActivity(Intent(this, EditTaskActivity::class.java)
-				.putExtra(EditTaskActivity.EXTRA_TASK_ID, id))
+			startActivity(
+				Intent(this, EditTaskActivity::class.java)
+					.putExtra(EditTaskActivity.EXTRA_TASK_ID, id)
+			)
 		}
 
 		val now = Calendar.getInstance()
@@ -176,25 +180,36 @@ class MainActivity : Activity() {
 	}
 
 	private fun updateTaskList() {
-		adapter.setTasks(db.getTasksForDay(
-			dayStart(year, month, day),
-			dayStart(year, month, day, 1)
-		))
+		adapter.setTasks(
+			db.getTasksForDay(
+				dayStart(year, month, day),
+				dayStart(year, month, day, 1)
+			)
+		)
 	}
 
 	private fun setTaskDone(task: Task, done: Boolean) {
 		val changed = if (done) {
-			db.markDone(task.id, task.recurrence, task.intervalStart, completionTime(
-				dayStart(year, month, day, 1),
-				System.currentTimeMillis()
-			))
+			db.markDone(
+				task.id,
+				task.recurrence,
+				task.intervalStart,
+				completionTime(
+					dayStart(year, month, day, 1),
+					System.currentTimeMillis()
+				)
+			)
 		} else {
 			db.reopen(task)
 		}
 		// The task changed elsewhere, for example in the notification.
 		// The refreshed list resets the checkbox, so say why.
 		if (!changed) {
-			Toast.makeText(this, R.string.task_list_updated, Toast.LENGTH_SHORT).show()
+			Toast.makeText(
+				this,
+				R.string.task_list_updated,
+				Toast.LENGTH_SHORT
+			).show()
 		}
 		postTaskNotification()
 		updateCalendar()
@@ -270,12 +285,20 @@ class MainActivity : Activity() {
 				setTaskDone(task, checked)
 			}
 			val timeView = view.findViewById<TextView>(R.id.time)
-			val status = if (task.planned) getString(R.string.planned) else task.done?.let {
-				DateFormat.getTimeFormat(this@MainActivity)
-					.format(Date(it))
+			val status = if (task.planned) {
+				getString(R.string.planned)
+			} else {
+				task.done?.let {
+					DateFormat.getTimeFormat(this@MainActivity)
+						.format(Date(it))
+				}
 			}
 			timeView.text = status
-			timeView.visibility = if (status == null) View.GONE else View.VISIBLE
+			timeView.visibility = if (status == null) {
+				View.GONE
+			} else {
+				View.VISIBLE
+			}
 			view.findViewById<TextView>(R.id.text).text = task.text
 			return view
 		}

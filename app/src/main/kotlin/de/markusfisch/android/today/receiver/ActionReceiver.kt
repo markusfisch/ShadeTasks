@@ -19,8 +19,10 @@ class ActionReceiver : BroadcastReceiver() {
 		val changed = when (intent?.action) {
 			ACTION_DONE -> {
 				val id = intent.getLongExtra(EXTRA_TASK_ID, 0L)
-				val intervalStart = intent.getLongExtra(EXTRA_INTERVAL_START, Long.MIN_VALUE)
-					.takeUnless { it == Long.MIN_VALUE }
+				val intervalStart = intent.getLongExtra(
+					EXTRA_INTERVAL_START,
+					Long.MIN_VALUE
+				).takeUnless { it == Long.MIN_VALUE }
 				val task = if (id > 0L) db.getTask(id) else null
 				val now = System.currentTimeMillis()
 				val intervalDays = intent.getIntExtra(EXTRA_INTERVAL_DAYS, -1)
@@ -28,10 +30,20 @@ class ActionReceiver : BroadcastReceiver() {
 					if (task.recurrence.days != intervalDays ||
 						task.intervalStart(localDate(now)) != intervalStart
 					) {
-						Toast.makeText(context, R.string.task_list_updated, Toast.LENGTH_SHORT).show()
-					} else if (db.markDone(id, task.recurrence, intervalStart, now)) {
+						Toast.makeText(
+							context,
+							R.string.task_list_updated,
+							Toast.LENGTH_SHORT
+						).show()
+					} else if (
+						db.markDone(id, task.recurrence, intervalStart, now)
+					) {
 						val pending = goAsync()
-						context.showTaskCompletion(task.copy(intervalStart = intervalStart)) { pending.finish() }
+						context.showTaskCompletion(
+							task.copy(intervalStart = intervalStart)
+						) {
+							pending.finish()
+						}
 						dispatchTaskChange()
 						return
 					}
@@ -52,7 +64,11 @@ class ActionReceiver : BroadcastReceiver() {
 						false
 					}
 					if (!saved) {
-						Toast.makeText(context, R.string.task_save_failed, Toast.LENGTH_SHORT).show()
+						Toast.makeText(
+							context,
+							R.string.task_save_failed,
+							Toast.LENGTH_SHORT
+						).show()
 					}
 					saved
 				}
