@@ -171,8 +171,10 @@ class Database(context: Context) {
 		).use { it.moveToFirst() }
 	}
 
-	// Returns the local time span of the interval that begins on the
-	// given date.
+	// Match completion timestamps against the interval in the current time
+	// zone, just like the calendar history. After a time zone change, a
+	// completion near midnight can move to a neighboring interval. We accept
+	// that edge case to avoid storing a separate interval key.
 	private fun intervalSpan(task: Task, start: Long) = TimeSpan(
 		localDayStart(start),
 		localDayStart(start + task.recurrence.days * DAY)

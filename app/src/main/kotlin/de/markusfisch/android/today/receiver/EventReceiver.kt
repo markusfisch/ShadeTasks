@@ -26,6 +26,8 @@ fun Context.scheduleTaskRefresh() {
 		Intent(this, EventReceiver::class.java).setAction(ACTION_REFRESH),
 		PendingIntent.FLAG_IMMUTABLE
 	)
+	// The notification can wait while the device is in Doze. Turning on
+	// the screen exits Doze and lets Android deliver an overdue refresh.
 	getSystemService(AlarmManager::class.java)
 		.setWindow(
 			AlarmManager.RTC_WAKEUP,
