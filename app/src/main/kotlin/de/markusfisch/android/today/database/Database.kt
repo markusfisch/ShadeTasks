@@ -15,7 +15,7 @@ class Database(context: Context) {
 		recurrence: Recurrence = Recurrence.NONE
 	): Long = db.insert(TASKS, null, ContentValues().apply {
 		put(TASKS_TEXT, text)
-		put(TASKS_CREATED, now)
+		put(TASKS_CREATED_DATE, localDate(now))
 		put(TASKS_INTERVAL, recurrence.days)
 	})
 
@@ -54,7 +54,7 @@ class Database(context: Context) {
 		val task = getTask(id) ?: return@inTransaction false
 		if (task.done != null ||
 			task.recurrence != recurrence ||
-			now < task.created ||
+			localDate(now) < task.createdDate ||
 			task.intervalStart(localDate(now)) != intervalStart
 		) {
 			return@inTransaction false
@@ -103,9 +103,9 @@ class Database(context: Context) {
 		today: Long
 	): List<Task> {
 		val candidates = db.rawQuery(
-			"""SELECT * FROM $TASKS WHERE $TASKS_DONE IS NULL AND $TASKS_CREATED < ?
-				ORDER BY $TASKS_CREATED DESC, $TASKS_ID DESC""",
-			arrayOf(localDayStart(day + DAY).toString())
+			"""SELECT * FROM $TASKS WHERE $TASKS_DONE IS NULL AND $TASKS_CREATED_DATE <= ?
+				ORDER BY $TASKS_ID DESC""",
+			arrayOf(day.toString())
 		).use { cursor ->
 			buildList {
 				while (cursor.moveToNext()) {
@@ -201,7 +201,7 @@ class Database(context: Context) {
 				SELECT t.*, c.$COMPLETION_DONE, c.$COMPLETION_ID
 				FROM $COMPLETIONS c JOIN $TASKS t ON t.$TASKS_ID = c.$COMPLETION_TASK
 				WHERE c.$COMPLETION_DONE >= ?1 AND c.$COMPLETION_DONE < ?2
-				ORDER BY $COMPLETED_AT, $TASKS_CREATED DESC, $TASKS_ID DESC, $COMPLETED_ID""",
+				ORDER BY $COMPLETED_AT, $TASKS_ID DESC, $COMPLETED_ID""",
 			arrayOf(from.toString(), to.toString())
 		).use { cursor ->
 			buildList {
@@ -238,11 +238,14 @@ class Database(context: Context) {
 		}
 
 		override fun onCreate(db: SQLiteDatabase) {
+			// SQLite has no date types. A DATE column holds a date key in
+			// milliseconds (see localDate()), a TIMESTAMP column a point in
+			// time in milliseconds since the epoch.
 			db.execSQL(
 				"""CREATE TABLE $TASKS (
 					$TASKS_ID INTEGER PRIMARY KEY AUTOINCREMENT,
 					$TASKS_TEXT TEXT NOT NULL,
-					$TASKS_CREATED TIMESTAMP NOT NULL,
+					$TASKS_CREATED_DATE DATE NOT NULL,
 					$TASKS_DONE TIMESTAMP,
 					$TASKS_INTERVAL INTEGER NOT NULL DEFAULT 0
 						CHECK ($TASKS_INTERVAL IN (0, 1, 7, 30)))"""
@@ -279,7 +282,7 @@ class Database(context: Context) {
 		const val TASKS = "tasks"
 		const val TASKS_ID = "_id"
 		const val TASKS_TEXT = "text"
-		const val TASKS_CREATED = "created"
+		const val TASKS_CREATED_DATE = "created_date"
 		const val TASKS_DONE = "done"
 		const val TASKS_INTERVAL = "interval_days"
 
@@ -311,7 +314,7 @@ private fun Cursor.longOrNull(index: Int): Long? =
 private fun Cursor.toTask(): Task = Task(
 	getLong(getColumnIndexOrThrow(Database.TASKS_ID)),
 	getString(getColumnIndexOrThrow(Database.TASKS_TEXT)),
-	getLong(getColumnIndexOrThrow(Database.TASKS_CREATED)),
+	getLong(getColumnIndexOrThrow(Database.TASKS_CREATED_DATE)),
 	longOrNull(getColumnIndexOrThrow(Database.TASKS_DONE)),
 	Recurrence.entries.first {
 		it.days == getInt(getColumnIndexOrThrow(Database.TASKS_INTERVAL))

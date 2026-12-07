@@ -11,6 +11,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.time.OffsetDateTime
 import java.util.Calendar
 import java.util.TimeZone
 
@@ -87,6 +88,25 @@ class DatabaseTest {
 	}
 
 	@Test
+	fun intervalsDoNotShiftWhenTheTimeZoneChanges() {
+		TimeZone.setDefault(TimeZone.getTimeZone("Europe/Berlin"))
+		val db = database()
+		// Created on a Sunday evening in Berlin, which is already Monday
+		// in Tokyo.
+		val created = time("2026-12-06T20:00:00+01:00")
+		val id = db.insertTask("Plan the week", created, Recurrence.WEEKLY)
+		val sunday = localDate(time("2026-12-13T10:00:00+01:00"))
+		assertTrue(db.markDone(id, Recurrence.WEEKLY, sunday, time("2026-12-13T10:00:00+01:00")))
+
+		TimeZone.setDefault(TimeZone.getTimeZone("Asia/Tokyo"))
+		assertTrue(db.getOpenTasks(time("2026-12-15T12:00:00+09:00")).isEmpty())
+		assertEquals(
+			localDate(time("2026-12-20T12:00:00+09:00")),
+			db.getOpenTasks(time("2026-12-20T12:00:00+09:00")).single().intervalStart
+		)
+	}
+
+	@Test
 	fun changingRuleKeepsHistoryAndUndoRemovesOnlyTheSelectedCompletion() {
 		val db = database()
 		val id = db.insertTask("Stretch", at(2, 9), Recurrence.DAILY)
@@ -120,6 +140,8 @@ class DatabaseTest {
 		assertEquals(Recurrence.WEEKLY, db.getTask(id)?.recurrence)
 		assertEquals("New text", db.getTask(id)?.text)
 	}
+
+	private fun time(iso: String) = OffsetDateTime.parse(iso).toInstant().toEpochMilli()
 
 	private fun database() = Database(RuntimeEnvironment.getApplication())
 

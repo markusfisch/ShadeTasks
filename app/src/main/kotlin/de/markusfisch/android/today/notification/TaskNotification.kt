@@ -95,9 +95,7 @@ private fun Context.buildTaskNotification(): Notification {
 		}
 	}
 	val tasks = (openTasks + feedback)
-		.sortedWith(compareByDescending<Task> {
-			it.created
-		}.thenByDescending { it.id })
+		.sortedByDescending { it.id }
 		.take(MAX_VISIBLE_TASKS)
 
 	val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
