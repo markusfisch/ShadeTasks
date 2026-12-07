@@ -1,12 +1,15 @@
 package de.markusfisch.android.today.activity
 
+import android.app.AlertDialog
 import android.app.RemoteInput
 import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import android.os.Bundle
+import android.os.Looper
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
+import android.widget.TextView
 import de.markusfisch.android.today.R
 import de.markusfisch.android.today.app.db
 import de.markusfisch.android.today.database.Database
@@ -22,6 +25,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAlertDialog
 import org.robolectric.shadows.ShadowToast
@@ -73,6 +77,44 @@ class EditTaskActivityTest {
 			assertFalse(before.isShowing)
 			assertNotSame(before, after)
 			assertTrue(after.isShowing)
+		}
+	}
+
+	@Test
+	fun rejectedRemovalKeepsEditorOpenAndShowsError() {
+		val id = db.insertTask("Original")
+		val intent = Intent(RuntimeEnvironment.getApplication(), EditTaskActivity::class.java)
+			.putExtra(EditTaskActivity.EXTRA_TASK_ID, id)
+		Robolectric.buildActivity(EditTaskActivity::class.java, intent).setup().use {
+			val activity = it.get()
+			SQLiteDatabase.openDatabase(
+				activity.getDatabasePath(Database.FILE_NAME).path,
+				null,
+				SQLiteDatabase.OPEN_READWRITE
+			).use { database ->
+				database.execSQL(
+					"""CREATE TRIGGER reject_delete BEFORE DELETE ON ${Database.TASKS}
+						BEGIN SELECT RAISE(ABORT, 'rejected'); END"""
+				)
+				try {
+					activity.findViewById<Button>(R.id.remove).performClick()
+					ShadowAlertDialog.getLatestAlertDialog()
+						.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+					// The dialog dispatches button clicks through a handler.
+					shadowOf(Looper.getMainLooper()).idle()
+
+					assertFalse(activity.isFinishing)
+					val error = activity.findViewById<TextView>(R.id.save_error)
+					assertEquals(View.VISIBLE, error.visibility)
+					assertEquals(
+						activity.getString(R.string.task_remove_failed),
+						error.text.toString()
+					)
+					assertEquals("Original", db.getTask(id)?.text)
+				} finally {
+					database.execSQL("DROP TRIGGER reject_delete")
+				}
+			}
 		}
 	}
 

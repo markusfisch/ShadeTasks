@@ -27,6 +27,7 @@
 	<string name="edit_task">Edit task</string>
 	<string name="save">Save</string>
 	<string name="task_save_failed">Could not save this task.</string>
+	<string name="task_remove_failed">Could not remove this task.</string>
 	<string name="remove">Remove</string>
 	<string name="remove_task_confirm">Remove this task and all of its completions?</string>
 	<string name="previous_month">Previous month</string>

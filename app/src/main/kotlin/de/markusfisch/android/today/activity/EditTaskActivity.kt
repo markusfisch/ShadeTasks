@@ -13,6 +13,7 @@ import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.Spinner
+import android.widget.TextView
 import de.markusfisch.android.today.R
 import de.markusfisch.android.today.app.db
 import de.markusfisch.android.today.database.MAX_TASK_TEXT_LENGTH
@@ -117,13 +118,20 @@ class EditTaskActivity : Activity() {
 	private fun askToRemove() {
 		removeDialog = AlertDialog.Builder(this)
 			.setMessage(R.string.remove_task_confirm)
-			.setPositiveButton(R.string.remove) { _, _ ->
-				db.removeTask(taskId)
-				notifyTaskChange()
-				finish()
-			}
+			.setPositiveButton(R.string.remove) { _, _ -> remove() }
 			.setNegativeButton(android.R.string.cancel, null)
 			.show()
+	}
+
+	private fun remove() {
+		try {
+			db.removeTask(taskId)
+		} catch (_: SQLiteException) {
+			showError(R.string.task_remove_failed)
+			return
+		}
+		notifyTaskChange()
+		finish()
 	}
 
 	private fun save(text: CharSequence?) {
@@ -143,11 +151,18 @@ class EditTaskActivity : Activity() {
 			false
 		}
 		if (!saved) {
-			findViewById<View>(R.id.save_error).visibility = View.VISIBLE
+			showError(R.string.task_save_failed)
 			return
 		}
 		notifyTaskChange()
 		finish()
+	}
+
+	private fun showError(message: Int) {
+		findViewById<TextView>(R.id.save_error).apply {
+			setText(message)
+			visibility = View.VISIBLE
+		}
 	}
 
 	// When opened from the notification, this activity runs in its own
