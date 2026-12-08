@@ -10,8 +10,6 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.text.format.DateFormat
-import android.view.Menu
-import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
@@ -71,6 +69,9 @@ class MainActivity : Activity() {
 		findViewById<View>(R.id.notification_settings).setOnClickListener {
 			openNotificationSettings()
 		}
+		findViewById<View>(R.id.add_task).setOnClickListener {
+			startActivity(Intent(this, EditTaskActivity::class.java))
+		}
 		calendar.findViewById<View>(R.id.previous_month).setOnClickListener {
 			changeMonth(-1)
 		}
@@ -129,21 +130,6 @@ class MainActivity : Activity() {
 		outState.putInt(STATE_DAY, day)
 		outState.putLong(STATE_LAST_TODAY, lastToday)
 	}
-
-	override fun onCreateOptionsMenu(menu: Menu): Boolean {
-		menuInflater.inflate(R.menu.activity_main, menu)
-		return true
-	}
-
-	override fun onOptionsItemSelected(item: MenuItem): Boolean =
-		when (item.itemId) {
-			R.id.add_task -> {
-				startActivity(Intent(this, EditTaskActivity::class.java))
-				true
-			}
-
-			else -> super.onOptionsItemSelected(item)
-		}
 
 	private fun changeMonth(delta: Int) {
 		val cal = Calendar.getInstance()

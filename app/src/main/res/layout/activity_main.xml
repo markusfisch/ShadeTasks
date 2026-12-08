@@ -1,54 +1,70 @@
-<LinearLayout
+<FrameLayout
 	xmlns:android="http://schemas.android.com/apk/res/android"
 	xmlns:tools="http://schemas.android.com/tools"
 	android:layout_width="match_parent"
 	android:layout_height="match_parent"
-	android:orientation="vertical"
 	android:fitsSystemWindows="true">
 	<LinearLayout
-		android:id="@+id/notifications_banner"
 		android:layout_width="match_parent"
-		android:layout_height="wrap_content"
-		android:orientation="horizontal"
-		android:gravity="center_vertical"
-		android:paddingStart="@dimen/padding"
-		android:paddingEnd="8dp"
-		android:background="#33ff9800"
-		android:visibility="gone">
-		<TextView
-			android:layout_width="0dp"
+		android:layout_height="match_parent"
+		android:orientation="vertical">
+		<LinearLayout
+			android:id="@+id/notifications_banner"
+			android:layout_width="match_parent"
 			android:layout_height="wrap_content"
+			android:orientation="horizontal"
+			android:gravity="center_vertical"
+			android:paddingStart="@dimen/padding"
+			android:paddingEnd="8dp"
+			android:background="#33ff9800"
+			android:visibility="gone">
+			<TextView
+				android:layout_width="0dp"
+				android:layout_height="wrap_content"
+				android:layout_weight="1"
+				android:text="@string/notifications_disabled"/>
+			<Button
+				android:id="@+id/notification_settings"
+				style="?android:attr/borderlessButtonStyle"
+				android:layout_width="wrap_content"
+				android:layout_height="wrap_content"
+				android:text="@string/settings"/>
+		</LinearLayout>
+		<LinearLayout
+			android:layout_width="match_parent"
+			android:layout_height="0dp"
 			android:layout_weight="1"
-			android:text="@string/notifications_disabled"/>
-		<Button
-			android:id="@+id/notification_settings"
-			style="?android:attr/borderlessButtonStyle"
-			android:layout_width="wrap_content"
-			android:layout_height="wrap_content"
-			android:text="@string/settings"/>
+			android:baselineAligned="false"
+			android:orientation="horizontal">
+			<ScrollView
+				android:id="@+id/calendar_pane"
+				android:layout_width="352dp"
+				android:layout_height="match_parent"
+				android:visibility="gone"/>
+			<!-- The weights apply to different axes, so they don't
+				compound into repeated measure passes. -->
+			<ListView
+				tools:ignore="NestedWeights"
+				android:id="@+id/task_list"
+				android:layout_width="0dp"
+				android:layout_height="match_parent"
+				android:layout_weight="1"
+				android:divider="@null"
+				android:clipToPadding="false"
+				android:paddingTop="8dp"
+				android:paddingBottom="@dimen/fab_clearance"/>
+		</LinearLayout>
 	</LinearLayout>
-	<LinearLayout
-		android:layout_width="match_parent"
-		android:layout_height="0dp"
-		android:layout_weight="1"
-		android:baselineAligned="false"
-		android:orientation="horizontal">
-		<ScrollView
-			android:id="@+id/calendar_pane"
-			android:layout_width="352dp"
-			android:layout_height="match_parent"
-			android:visibility="gone"/>
-		<!-- The weights apply to different axes, so they don't
-			compound into repeated measure passes. -->
-		<ListView
-			tools:ignore="NestedWeights"
-			android:id="@+id/task_list"
-			android:layout_width="0dp"
-			android:layout_height="match_parent"
-			android:layout_weight="1"
-			android:divider="@null"
-			android:clipToPadding="false"
-			android:paddingTop="8dp"
-			android:paddingBottom="8dp"/>
-	</LinearLayout>
-</LinearLayout>
+	<ImageButton
+		android:id="@+id/add_task"
+		android:layout_width="@dimen/fab_size"
+		android:layout_height="@dimen/fab_size"
+		android:layout_gravity="bottom|end"
+		android:layout_margin="@dimen/padding"
+		android:background="@drawable/bg_fab"
+		android:elevation="6dp"
+		android:src="@drawable/ic_add"
+		android:contentDescription="@string/new_task"
+		android:tooltipText="@string/new_task"
+		tools:targetApi="o"/>
+</FrameLayout>
