@@ -1,4 +1,4 @@
-package de.markusfisch.android.today.activity
+package de.markusfisch.android.shadetasks.activity
 
 import android.Manifest
 import android.app.Activity
@@ -18,18 +18,18 @@ import android.widget.ListView
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import de.markusfisch.android.today.R
-import de.markusfisch.android.today.app.db
-import de.markusfisch.android.today.database.Task
-import de.markusfisch.android.today.database.completionTime
-import de.markusfisch.android.today.database.dayOfMonth
-import de.markusfisch.android.today.database.dayStart
-import de.markusfisch.android.today.database.localDate
-import de.markusfisch.android.today.database.monthStart
-import de.markusfisch.android.today.notification.areTaskNotificationsEnabled
-import de.markusfisch.android.today.notification.postTaskNotification
-import de.markusfisch.android.today.receiver.ActionReceiver
-import de.markusfisch.android.today.widget.MonthView
+import de.markusfisch.android.shadetasks.R
+import de.markusfisch.android.shadetasks.app.db
+import de.markusfisch.android.shadetasks.database.Task
+import de.markusfisch.android.shadetasks.database.completionTime
+import de.markusfisch.android.shadetasks.database.dayOfMonth
+import de.markusfisch.android.shadetasks.database.dayStart
+import de.markusfisch.android.shadetasks.database.localDate
+import de.markusfisch.android.shadetasks.database.monthStart
+import de.markusfisch.android.shadetasks.notification.areTaskNotificationsEnabled
+import de.markusfisch.android.shadetasks.notification.postTaskNotification
+import de.markusfisch.android.shadetasks.receiver.ActionReceiver
+import de.markusfisch.android.shadetasks.widget.MonthView
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale

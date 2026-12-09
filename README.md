@@ -1,4 +1,4 @@
-# Today
+# ShadeTasks
 
 Shows your open tasks in a permanent notification.
 

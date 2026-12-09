@@ -1,7 +1,7 @@
-package de.markusfisch.android.today.app
+package de.markusfisch.android.shadetasks.app
 
 import android.app.Application
-import de.markusfisch.android.today.database.Database
+import de.markusfisch.android.shadetasks.database.Database
 
 // Every entry point of the app needs the database, so open it with the
 // application. This also gives every Application instance its own
@@ -9,7 +9,7 @@ import de.markusfisch.android.today.database.Database
 lateinit var db: Database
 	private set
 
-class TodayApp : Application() {
+class ShadeTasksApp : Application() {
 	override fun onCreate() {
 		super.onCreate()
 		db = Database(this)

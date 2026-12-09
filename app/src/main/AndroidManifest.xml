@@ -6,7 +6,7 @@
 	<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
 	<application
 		tools:ignore="UnusedAttribute"
-		android:name=".app.TodayApp"
+		android:name=".app.ShadeTasksApp"
 		android:allowBackup="true"
 		android:fullBackupContent="@xml/backup_rules"
 		android:dataExtractionRules="@xml/extraction_rules"

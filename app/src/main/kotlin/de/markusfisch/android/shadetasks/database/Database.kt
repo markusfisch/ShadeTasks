@@ -1,4 +1,4 @@
-package de.markusfisch.android.today.database
+package de.markusfisch.android.shadetasks.database
 
 import android.content.ContentValues
 import android.content.Context

@@ -1,11 +1,11 @@
-package de.markusfisch.android.today.receiver
+package de.markusfisch.android.shadetasks.receiver
 
 import android.app.AlarmManager
 import android.content.Intent
-import de.markusfisch.android.today.R
-import de.markusfisch.android.today.app.db
-import de.markusfisch.android.today.database.Recurrence
-import de.markusfisch.android.today.database.localDate
+import de.markusfisch.android.shadetasks.R
+import de.markusfisch.android.shadetasks.app.db
+import de.markusfisch.android.shadetasks.database.Recurrence
+import de.markusfisch.android.shadetasks.database.localDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

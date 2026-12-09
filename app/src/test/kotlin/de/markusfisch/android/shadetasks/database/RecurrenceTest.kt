@@ -1,4 +1,4 @@
-package de.markusfisch.android.today.database
+package de.markusfisch.android.shadetasks.database
 
 import java.util.Calendar
 import java.util.TimeZone

@@ -1,4 +1,4 @@
-package de.markusfisch.android.today.activity
+package de.markusfisch.android.shadetasks.activity
 
 import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
@@ -6,12 +6,12 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.widget.CheckBox
 import android.widget.ListView
-import de.markusfisch.android.today.R
-import de.markusfisch.android.today.app.db
-import de.markusfisch.android.today.database.Database
-import de.markusfisch.android.today.database.Recurrence
-import de.markusfisch.android.today.database.localDate
-import de.markusfisch.android.today.receiver.ActionReceiver
+import de.markusfisch.android.shadetasks.R
+import de.markusfisch.android.shadetasks.app.db
+import de.markusfisch.android.shadetasks.database.Database
+import de.markusfisch.android.shadetasks.database.Recurrence
+import de.markusfisch.android.shadetasks.database.localDate
+import de.markusfisch.android.shadetasks.receiver.ActionReceiver
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals

@@ -1,4 +1,4 @@
-package de.markusfisch.android.today.widget
+package de.markusfisch.android.shadetasks.widget
 
 import android.content.Context
 import android.graphics.Typeface
@@ -9,7 +9,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
-import de.markusfisch.android.today.R
+import de.markusfisch.android.shadetasks.R
 import java.text.DateFormatSymbols
 import java.util.Calendar
 import java.util.Locale

@@ -1,4 +1,4 @@
-package de.markusfisch.android.today.activity
+package de.markusfisch.android.shadetasks.activity
 
 import android.app.AlertDialog
 import android.app.RemoteInput
@@ -10,12 +10,12 @@ import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
-import de.markusfisch.android.today.R
-import de.markusfisch.android.today.app.db
-import de.markusfisch.android.today.database.Database
-import de.markusfisch.android.today.database.Recurrence
-import de.markusfisch.android.today.notification.KEY_TASK_TEXT
-import de.markusfisch.android.today.receiver.ActionReceiver
+import de.markusfisch.android.shadetasks.R
+import de.markusfisch.android.shadetasks.app.db
+import de.markusfisch.android.shadetasks.database.Database
+import de.markusfisch.android.shadetasks.database.Recurrence
+import de.markusfisch.android.shadetasks.notification.KEY_TASK_TEXT
+import de.markusfisch.android.shadetasks.receiver.ActionReceiver
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame

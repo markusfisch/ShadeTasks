@@ -1,4 +1,4 @@
-PACKAGE = de.markusfisch.android.today
+PACKAGE = de.markusfisch.android.shadetasks
 
 all: debug install start
 

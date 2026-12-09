@@ -32,7 +32,7 @@
 			android:src="@drawable/ic_next"
 			android:contentDescription="@string/next_month"/>
 	</LinearLayout>
-	<de.markusfisch.android.today.widget.MonthView
+	<de.markusfisch.android.shadetasks.widget.MonthView
 		android:id="@+id/month"
 		android:layout_width="match_parent"
 		android:layout_height="wrap_content"

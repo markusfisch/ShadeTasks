@@ -1,4 +1,4 @@
-package de.markusfisch.android.today.activity
+package de.markusfisch.android.shadetasks.activity
 
 import android.app.Activity
 import android.app.AlertDialog
@@ -14,13 +14,13 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.Spinner
 import android.widget.TextView
-import de.markusfisch.android.today.R
-import de.markusfisch.android.today.app.db
-import de.markusfisch.android.today.database.MAX_TASK_TEXT_LENGTH
-import de.markusfisch.android.today.database.Recurrence
-import de.markusfisch.android.today.database.normalizeTaskText
-import de.markusfisch.android.today.notification.postTaskNotification
-import de.markusfisch.android.today.receiver.ActionReceiver
+import de.markusfisch.android.shadetasks.R
+import de.markusfisch.android.shadetasks.app.db
+import de.markusfisch.android.shadetasks.database.MAX_TASK_TEXT_LENGTH
+import de.markusfisch.android.shadetasks.database.Recurrence
+import de.markusfisch.android.shadetasks.database.normalizeTaskText
+import de.markusfisch.android.shadetasks.notification.postTaskNotification
+import de.markusfisch.android.shadetasks.receiver.ActionReceiver
 
 class EditTaskActivity : Activity() {
 	private var taskId = 0L

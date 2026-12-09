@@ -1,4 +1,4 @@
-package de.markusfisch.android.today.database
+package de.markusfisch.android.shadetasks.database
 
 // The order of the entries must match R.array.recurrences, which lists
 // them in the editor.

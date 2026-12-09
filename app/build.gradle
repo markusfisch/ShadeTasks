@@ -1,7 +1,7 @@
 apply plugin: 'com.android.application'
 
 android {
-	namespace 'de.markusfisch.android.today'
+	namespace 'de.markusfisch.android.shadetasks'
 	compileSdkVersion sdk_version
 
 	defaultConfig {
@@ -32,7 +32,7 @@ android {
 	buildTypes {
 		debug {
 			applicationIdSuffix '.debug'
-			manifestPlaceholders = [appName: 'DEBUG Today']
+			manifestPlaceholders = [appName: 'DEBUG ShadeTasks']
 		}
 
 		release {

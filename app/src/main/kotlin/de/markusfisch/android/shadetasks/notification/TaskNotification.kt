@@ -1,4 +1,4 @@
-package de.markusfisch.android.today.notification
+package de.markusfisch.android.shadetasks.notification
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -15,13 +15,13 @@ import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.widget.RemoteViews
-import de.markusfisch.android.today.R
-import de.markusfisch.android.today.activity.EditTaskActivity
-import de.markusfisch.android.today.activity.MainActivity
-import de.markusfisch.android.today.app.db
-import de.markusfisch.android.today.database.Task
-import de.markusfisch.android.today.receiver.ActionReceiver
-import de.markusfisch.android.today.receiver.scheduleTaskRefresh
+import de.markusfisch.android.shadetasks.R
+import de.markusfisch.android.shadetasks.activity.EditTaskActivity
+import de.markusfisch.android.shadetasks.activity.MainActivity
+import de.markusfisch.android.shadetasks.app.db
+import de.markusfisch.android.shadetasks.database.Task
+import de.markusfisch.android.shadetasks.receiver.ActionReceiver
+import de.markusfisch.android.shadetasks.receiver.scheduleTaskRefresh
 
 const val MAX_VISIBLE_TASKS = 5
 const val KEY_TASK_TEXT = "task_text"

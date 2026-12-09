@@ -1,4 +1,4 @@
-package de.markusfisch.android.today.receiver
+package de.markusfisch.android.shadetasks.receiver
 
 import android.app.RemoteInput
 import android.content.BroadcastReceiver
@@ -6,14 +6,14 @@ import android.content.Context
 import android.content.Intent
 import android.database.sqlite.SQLiteException
 import android.widget.Toast
-import de.markusfisch.android.today.R
-import de.markusfisch.android.today.app.db
-import de.markusfisch.android.today.database.Recurrence
-import de.markusfisch.android.today.database.localDate
-import de.markusfisch.android.today.database.normalizeTaskText
-import de.markusfisch.android.today.notification.KEY_TASK_TEXT
-import de.markusfisch.android.today.notification.postTaskNotification
-import de.markusfisch.android.today.notification.showTaskCompletion
+import de.markusfisch.android.shadetasks.R
+import de.markusfisch.android.shadetasks.app.db
+import de.markusfisch.android.shadetasks.database.Recurrence
+import de.markusfisch.android.shadetasks.database.localDate
+import de.markusfisch.android.shadetasks.database.normalizeTaskText
+import de.markusfisch.android.shadetasks.notification.KEY_TASK_TEXT
+import de.markusfisch.android.shadetasks.notification.postTaskNotification
+import de.markusfisch.android.shadetasks.notification.showTaskCompletion
 
 class ActionReceiver : BroadcastReceiver() {
 	override fun onReceive(context: Context, intent: Intent?) {
@@ -110,9 +110,9 @@ class ActionReceiver : BroadcastReceiver() {
 			taskChangeListeners.toList().forEach { it() }
 		}
 
-		const val ACTION_DONE = "de.markusfisch.android.today.DONE"
-		const val ACTION_ADD = "de.markusfisch.android.today.ADD"
-		const val ACTION_RESTORE = "de.markusfisch.android.today.RESTORE"
+		const val ACTION_DONE = "de.markusfisch.android.shadetasks.DONE"
+		const val ACTION_ADD = "de.markusfisch.android.shadetasks.ADD"
+		const val ACTION_RESTORE = "de.markusfisch.android.shadetasks.RESTORE"
 		const val EXTRA_TASK_ID = "task_id"
 		const val EXTRA_INTERVAL_START = "interval_start"
 		const val EXTRA_INTERVAL_DAYS = "interval_days"

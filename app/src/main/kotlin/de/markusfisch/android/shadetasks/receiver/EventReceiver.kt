@@ -1,14 +1,14 @@
-package de.markusfisch.android.today.receiver
+package de.markusfisch.android.shadetasks.receiver
 
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import de.markusfisch.android.today.notification.postTaskNotification
+import de.markusfisch.android.shadetasks.notification.postTaskNotification
 import java.util.Calendar
 
-private const val ACTION_REFRESH = "de.markusfisch.android.today.REFRESH"
+private const val ACTION_REFRESH = "de.markusfisch.android.shadetasks.REFRESH"
 
 internal const val REFRESH_WINDOW_MS = 10 * 60 * 1000L
 

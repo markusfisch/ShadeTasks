@@ -1,4 +1,4 @@
-Today shows your open tasks in a permanent notification.
+ShadeTasks shows your open tasks in a permanent notification.
 
 Check off a task right in the notification and it's gone. Add new tasks
 with the inline reply. Tap a task to edit it.
