@@ -1,5 +1,4 @@
-<resources xmlns:tools="http://schemas.android.com/tools">
-	<string name="app_name" tools:ignore="UnusedResources">ShadeTasks</string>
+<resources>
 	<string name="channel_tasks">Tasks</string>
 	<string name="nothing_to_do">Nothing to do</string>
 	<plurals name="open_tasks">

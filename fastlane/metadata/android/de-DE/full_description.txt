@@ -1,0 +1,11 @@
+ShadeTasks zeigt deine offenen Aufgaben in einer dauerhaften
+Benachrichtigung.
+
+Hake eine Aufgabe direkt in der Benachrichtigung ab und sie ist weg. Neue
+Aufgaben fügst du über die Direktantwort hinzu. Tippe auf eine Aufgabe, um
+sie zu bearbeiten.
+
+Die App selbst ist nur ein Kalender dessen, was du erledigt hast.
+
+Kein Konto, keine Cloud, keine Internetberechtigung. Deine Aufgaben
+verlassen nie dein Gerät, es sei denn, du aktivierst die Android-Sicherung.
