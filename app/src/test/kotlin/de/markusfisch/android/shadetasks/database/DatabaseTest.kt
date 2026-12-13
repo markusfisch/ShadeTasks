@@ -126,7 +126,32 @@ class DatabaseTest {
 		assertTrue(db.updateTask(id, "Stretch", Recurrence.WEEKLY))
 		assertNull(db.getTask(id)?.done)
 		assertTrue(db.getOpenTasks(at(4, 12)).isEmpty())
-		assertTrue(db.updateTask(id, "Stretch", Recurrence.NONE))
+		assertTrue(db.updateTask(id, "Stretch", Recurrence.NONE, at(4, 12)))
+		assertTrue(db.getOpenTasks(at(4, 12)).isEmpty())
+		assertEquals(at(3, 10), onDay(db, 3).single().done)
+	}
+
+	@Test
+	fun checkedDailyTaskStaysDoneWhenItStopsRepeating() {
+		val db = database()
+		val id = db.insertTask("Stretch", at(2, 9), Recurrence.DAILY)
+		assertTrue(db.markDone(id, Recurrence.DAILY, localDate(at(3)), at(3, 10)))
+		assertTrue(db.markDone(id, Recurrence.DAILY, localDate(at(4)), at(4, 10)))
+		assertTrue(db.updateTask(id, "Stretch", Recurrence.NONE, at(4, 12)))
+		assertTrue(db.getOpenTasks(at(4, 12)).isEmpty())
+		assertEquals(at(3, 10), onDay(db, 3).single().done)
+		val task = onDay(db, 4).single()
+		assertEquals(at(4, 10), task.done)
+		assertTrue(db.reopen(task))
+		assertEquals(id, db.getOpenTasks(at(4, 12)).single().id)
+	}
+
+	@Test
+	fun openDailyTaskStaysOpenWhenItStopsRepeating() {
+		val db = database()
+		val id = db.insertTask("Stretch", at(2, 9), Recurrence.DAILY)
+		assertTrue(db.markDone(id, Recurrence.DAILY, localDate(at(3)), at(3, 10)))
+		assertTrue(db.updateTask(id, "Stretch", Recurrence.NONE, at(4, 12)))
 		assertEquals(id, db.getOpenTasks(at(4, 12)).single().id)
 		assertEquals(at(3, 10), onDay(db, 3).single { it.done != null }.done)
 	}

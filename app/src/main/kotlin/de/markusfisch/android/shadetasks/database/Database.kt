@@ -22,7 +22,8 @@ class Database(context: Context) {
 	fun updateTask(
 		id: Long,
 		text: String,
-		recurrence: Recurrence?
+		recurrence: Recurrence?,
+		now: Long = System.currentTimeMillis()
 	): Boolean = db.inTransaction {
 		val task = getTask(id) ?: return@inTransaction false
 		// A one-time completion becomes history when the task starts
@@ -34,10 +35,19 @@ class Database(context: Context) {
 		if (startsRepeating && done != null) {
 			insertCompletion(id, done)
 		}
+		// The completion of the current interval becomes the one-time
+		// completion when the task stops repeating, so it stays done.
+		val completion = if (recurrence == Recurrence.NONE) {
+			task.intervalStart(localDate(now))?.let { latestCompletion(task, it) }
+		} else {
+			null
+		}
+		completion?.let { deleteCompletion(it.id) }
 		update(TASKS, ContentValues().apply {
 			put(TASKS_TEXT, text)
 			recurrence?.let { put(TASKS_INTERVAL, it.days) }
 			if (startsRepeating) putNull(TASKS_DONE)
+			completion?.let { put(TASKS_DONE, it.done) }
 		}, "$TASKS_ID = ?", arrayOf(id.toString())) > 0
 	}
 
@@ -64,7 +74,7 @@ class Database(context: Context) {
 				TASKS, ContentValues().apply { put(TASKS_DONE, now) },
 				"$TASKS_ID = ?", arrayOf(id.toString())
 			) > 0
-		} else if (hasCompletion(task, intervalStart)) {
+		} else if (latestCompletion(task, intervalStart) != null) {
 			false
 		} else {
 			insertCompletion(id, now)
@@ -76,11 +86,7 @@ class Database(context: Context) {
 		val done = task.done ?: return false
 		val completion = task.completionId
 		return if (completion != null) {
-			db.delete(
-				COMPLETIONS,
-				"$COMPLETION_ID = ?",
-				arrayOf(completion.toString())
-			) > 0
+			deleteCompletion(completion)
 		} else {
 			db.update(
 				TASKS,
@@ -155,20 +161,24 @@ class Database(context: Context) {
 		}
 	}
 
-	private fun hasCompletion(
+	private fun latestCompletion(
 		task: Task,
 		start: Long
-	): Boolean {
+	): Completion? {
 		val span = intervalSpan(task, start)
 		return db.rawQuery(
-			"""SELECT 1 FROM $COMPLETIONS WHERE $COMPLETION_TASK = ?
-				AND $COMPLETION_DONE >= ? AND $COMPLETION_DONE < ? LIMIT 1""",
+			"""SELECT $COMPLETION_ID, $COMPLETION_DONE FROM $COMPLETIONS
+				WHERE $COMPLETION_TASK = ?
+				AND $COMPLETION_DONE >= ? AND $COMPLETION_DONE < ?
+				ORDER BY $COMPLETION_DONE DESC LIMIT 1""",
 			arrayOf(
 				task.id.toString(),
 				span.from.toString(),
 				span.to.toString()
 			)
-		).use { it.moveToFirst() }
+		).use {
+			if (it.moveToFirst()) Completion(it.getLong(0), it.getLong(1)) else null
+		}
 	}
 
 	// Match completion timestamps against the interval in the current time
@@ -182,6 +192,12 @@ class Database(context: Context) {
 
 	// A span of time from "from" (inclusive) to "to" (exclusive).
 	private class TimeSpan(val from: Long, val to: Long)
+
+	private class Completion(val id: Long, val done: Long)
+
+	private fun deleteCompletion(id: Long): Boolean = db.delete(
+		COMPLETIONS, "$COMPLETION_ID = ?", arrayOf(id.toString())
+	) > 0
 
 	private fun insertCompletion(taskId: Long, done: Long) {
 		db.insertOrThrow(COMPLETIONS, null, ContentValues().apply {
