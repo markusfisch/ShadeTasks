@@ -15,7 +15,7 @@ class Database(context: Context) {
 		recurrence: Recurrence = Recurrence.NONE
 	): Long = db.insert(TASKS, null, ContentValues().apply {
 		put(TASKS_TEXT, text)
-		put(TASKS_CREATED_DATE, localDate(now))
+		put(TASKS_START_DATE, localDate(now))
 		put(TASKS_INTERVAL, recurrence.days)
 	})
 
@@ -26,29 +26,53 @@ class Database(context: Context) {
 		now: Long = System.currentTimeMillis()
 	): Boolean = db.inTransaction {
 		val task = getTask(id) ?: return@inTransaction false
-		// A one-time completion becomes history when the task starts
-		// repeating.
-		val done = task.done
-		val startsRepeating = recurrence != null &&
-				recurrence != Recurrence.NONE &&
-				task.recurrence == Recurrence.NONE
-		if (startsRepeating && done != null) {
-			insertCompletion(id, done)
+		val values = ContentValues().apply { put(TASKS_TEXT, text) }
+		if (recurrence != null && recurrence != task.recurrence) {
+			changeRecurrence(task, recurrence, localDate(now), values)
 		}
-		// The completion of the current interval becomes the one-time
-		// completion when the task stops repeating, so it stays done.
-		val completion = if (recurrence == Recurrence.NONE) {
-			task.intervalStart(localDate(now))?.let { latestCompletion(task, it) }
-		} else {
-			null
+		update(TASKS, values, "$TASKS_ID = ?", arrayOf(id.toString())) > 0
+	}
+
+	// Changing the recurrence must never change whether the task is open
+	// today. So move the completion to where the new recurrence expects it
+	// and let the intervals start on a date that preserves today's state.
+	private fun changeRecurrence(
+		task: Task,
+		recurrence: Recurrence,
+		today: Long,
+		values: ContentValues
+	) {
+		val interval = task.intervalStart(today)
+		val completion = when {
+			task.recurrence == Recurrence.NONE -> null
+			interval != null -> latestCompletion(task, intervalSpan(task, interval))
+			// The last change postponed the start because the task was done.
+			else -> latestCompletion(task)
 		}
-		completion?.let { deleteCompletion(it.id) }
-		update(TASKS, ContentValues().apply {
-			put(TASKS_TEXT, text)
-			recurrence?.let { put(TASKS_INTERVAL, it.days) }
-			if (startsRepeating) putNull(TASKS_DONE)
-			completion?.let { put(TASKS_DONE, it.done) }
-		}, "$TASKS_ID = ?", arrayOf(id.toString())) > 0
+		val done = task.done ?: completion?.done
+
+		// Completions before the current interval no longer count.
+		var start = interval ?: done?.let { localDate(it) } ?: today
+		if (recurrence != Recurrence.NONE && done != null) {
+			val current = recurrence.intervalStart(start, today)
+			if (current != null && localDate(done) < current) {
+				// The completion is too old for the new recurrence. Start
+				// with the next interval so the task stays done today.
+				start = current + recurrence.days * DAY
+			}
+		}
+
+		values.put(TASKS_INTERVAL, recurrence.days)
+		values.put(TASKS_START_DATE, start)
+		if (recurrence == Recurrence.NONE) {
+			completion?.let {
+				deleteCompletion(it.id)
+				values.put(TASKS_DONE, it.done)
+			}
+		} else if (task.done != null) {
+			insertCompletion(task.id, task.done)
+			values.putNull(TASKS_DONE)
+		}
 	}
 
 	fun removeTask(id: Long) {
@@ -64,7 +88,7 @@ class Database(context: Context) {
 		val task = getTask(id) ?: return@inTransaction false
 		if (task.done != null ||
 			task.recurrence != recurrence ||
-			localDate(now) < task.createdDate ||
+			localDate(now) < task.startDate ||
 			task.intervalStart(localDate(now)) != intervalStart
 		) {
 			return@inTransaction false
@@ -74,7 +98,7 @@ class Database(context: Context) {
 				TASKS, ContentValues().apply { put(TASKS_DONE, now) },
 				"$TASKS_ID = ?", arrayOf(id.toString())
 			) > 0
-		} else if (latestCompletion(task, intervalStart) != null) {
+		} else if (latestCompletion(task, intervalSpan(task, intervalStart)) != null) {
 			false
 		} else {
 			insertCompletion(id, now)
@@ -82,19 +106,43 @@ class Database(context: Context) {
 		}
 	}
 
-	fun reopen(task: Task): Boolean {
-		val done = task.done ?: return false
+	fun reopen(
+		task: Task,
+		now: Long = System.currentTimeMillis()
+	): Boolean = db.inTransaction {
+		val done = task.done ?: return@inTransaction false
 		val completion = task.completionId
-		return if (completion != null) {
-			deleteCompletion(completion)
+		if (completion != null) {
+			reopenCompletion(task.id, completion, localDate(now))
 		} else {
-			db.update(
+			update(
 				TASKS,
 				ContentValues().apply { putNull(TASKS_DONE) },
 				"$TASKS_ID = ? AND $TASKS_DONE = ?",
 				arrayOf(task.id.toString(), done.toString())
 			) > 0
 		}
+	}
+
+	private fun reopenCompletion(
+		taskId: Long,
+		completionId: Long,
+		today: Long
+	): Boolean {
+		val task = getTask(taskId) ?: return false
+		// If the start was postponed because of this completion (see
+		// changeRecurrence()), the task is due again without it.
+		if (task.startDate > today &&
+			latestCompletion(task)?.id == completionId
+		) {
+			db.update(
+				TASKS,
+				ContentValues().apply { put(TASKS_START_DATE, today) },
+				"$TASKS_ID = ?",
+				arrayOf(taskId.toString())
+			)
+		}
+		return deleteCompletion(completionId)
 	}
 
 	fun getTask(id: Long): Task? = db.rawQuery(
@@ -109,7 +157,7 @@ class Database(context: Context) {
 		today: Long
 	): List<Task> {
 		val candidates = db.rawQuery(
-			"""SELECT * FROM $TASKS WHERE $TASKS_DONE IS NULL AND $TASKS_CREATED_DATE <= ?
+			"""SELECT * FROM $TASKS WHERE $TASKS_DONE IS NULL AND $TASKS_START_DATE <= ?
 				ORDER BY $TASKS_ID DESC""",
 			arrayOf(day.toString())
 		).use { cursor ->
@@ -163,22 +211,19 @@ class Database(context: Context) {
 
 	private fun latestCompletion(
 		task: Task,
-		start: Long
-	): Completion? {
-		val span = intervalSpan(task, start)
-		return db.rawQuery(
-			"""SELECT $COMPLETION_ID, $COMPLETION_DONE FROM $COMPLETIONS
-				WHERE $COMPLETION_TASK = ?
-				AND $COMPLETION_DONE >= ? AND $COMPLETION_DONE < ?
-				ORDER BY $COMPLETION_DONE DESC LIMIT 1""",
-			arrayOf(
-				task.id.toString(),
-				span.from.toString(),
-				span.to.toString()
-			)
-		).use {
-			if (it.moveToFirst()) Completion(it.getLong(0), it.getLong(1)) else null
-		}
+		span: TimeSpan = TimeSpan(Long.MIN_VALUE, Long.MAX_VALUE)
+	): Completion? = db.rawQuery(
+		"""SELECT $COMPLETION_ID, $COMPLETION_DONE FROM $COMPLETIONS
+			WHERE $COMPLETION_TASK = ?
+			AND $COMPLETION_DONE >= ? AND $COMPLETION_DONE < ?
+			ORDER BY $COMPLETION_DONE DESC LIMIT 1""",
+		arrayOf(
+			task.id.toString(),
+			span.from.toString(),
+			span.to.toString()
+		)
+	).use {
+		if (it.moveToFirst()) Completion(it.getLong(0), it.getLong(1)) else null
 	}
 
 	// Match completion timestamps against the interval in the current time
@@ -263,7 +308,7 @@ class Database(context: Context) {
 				"""CREATE TABLE $TASKS (
 					$TASKS_ID INTEGER PRIMARY KEY AUTOINCREMENT,
 					$TASKS_TEXT TEXT NOT NULL,
-					$TASKS_CREATED_DATE DATE NOT NULL,
+					$TASKS_START_DATE DATE NOT NULL,
 					$TASKS_DONE TIMESTAMP,
 					$TASKS_INTERVAL INTEGER NOT NULL DEFAULT 0
 						CHECK ($TASKS_INTERVAL IN (0, 1, 7, 30)))"""
@@ -300,7 +345,8 @@ class Database(context: Context) {
 		const val TASKS = "tasks"
 		const val TASKS_ID = "_id"
 		const val TASKS_TEXT = "text"
-		const val TASKS_CREATED_DATE = "created_date"
+		// Named after its initial value. Renaming it would need a migration.
+		const val TASKS_START_DATE = "created_date"
 		const val TASKS_DONE = "done"
 		const val TASKS_INTERVAL = "interval_days"
 
@@ -332,7 +378,7 @@ private fun Cursor.longOrNull(index: Int): Long? =
 private fun Cursor.toTask(): Task = Task(
 	getLong(getColumnIndexOrThrow(Database.TASKS_ID)),
 	getString(getColumnIndexOrThrow(Database.TASKS_TEXT)),
-	getLong(getColumnIndexOrThrow(Database.TASKS_CREATED_DATE)),
+	getLong(getColumnIndexOrThrow(Database.TASKS_START_DATE)),
 	longOrNull(getColumnIndexOrThrow(Database.TASKS_DONE)),
 	Recurrence.entries.first {
 		it.days == getInt(getColumnIndexOrThrow(Database.TASKS_INTERVAL))

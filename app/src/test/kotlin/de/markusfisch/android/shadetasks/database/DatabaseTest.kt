@@ -112,7 +112,7 @@ class DatabaseTest {
 		val id = db.insertTask("Stretch", at(2, 9), Recurrence.DAILY)
 		assertTrue(db.markDone(id, Recurrence.DAILY, localDate(at(3)), at(3, 10)))
 		assertTrue(db.markDone(id, Recurrence.DAILY, localDate(at(4)), at(4, 10)))
-		assertTrue(db.updateTask(id, "Stretch", Recurrence.WEEKLY))
+		assertTrue(db.updateTask(id, "Stretch", Recurrence.WEEKLY, at(4, 12)))
 		assertTrue(db.reopen(onDay(db, 3).single()))
 		assertTrue(onDay(db, 3).isEmpty())
 		assertEquals(at(4, 10), onDay(db, 4).single().done)
@@ -123,7 +123,7 @@ class DatabaseTest {
 		val db = database()
 		val id = db.insertTask("Stretch", at(2, 9))
 		assertTrue(db.markDone(id, Recurrence.NONE, null, at(3, 10)))
-		assertTrue(db.updateTask(id, "Stretch", Recurrence.WEEKLY))
+		assertTrue(db.updateTask(id, "Stretch", Recurrence.WEEKLY, at(4, 11)))
 		assertNull(db.getTask(id)?.done)
 		assertTrue(db.getOpenTasks(at(4, 12)).isEmpty())
 		assertTrue(db.updateTask(id, "Stretch", Recurrence.NONE, at(4, 12)))
@@ -154,6 +154,80 @@ class DatabaseTest {
 		assertTrue(db.updateTask(id, "Stretch", Recurrence.NONE, at(4, 12)))
 		assertEquals(id, db.getOpenTasks(at(4, 12)).single().id)
 		assertEquals(at(3, 10), onDay(db, 3).single { it.done != null }.done)
+	}
+
+	@Test
+	fun oneTimeTaskStartsRepeatingToday() {
+		val db = database()
+		val id = db.insertTask("Stretch", at(2, 9))
+		assertTrue(db.updateTask(id, "Stretch", Recurrence.WEEKLY, at(8, 9)))
+		assertTrue(db.markDone(id, Recurrence.WEEKLY, localDate(at(8)), at(8, 10)))
+		assertTrue(db.getOpenTasks(at(14, 12)).isEmpty())
+		assertEquals(id, db.getOpenTasks(at(15, 12)).single().id)
+	}
+
+	@Test
+	fun changingTheRuleKeepsTheWeekday() {
+		val db = database()
+		val id = db.insertTask("Stretch", at(2, 9), Recurrence.WEEKLY)
+		assertTrue(db.updateTask(id, "Stretch", Recurrence.EVERY_30_DAYS, at(11, 9)))
+		assertEquals(localDate(at(9)), db.getTask(id)?.startDate)
+	}
+
+	@Test
+	fun taskDoneEarlierIsDueInTheNextIntervalOfAShorterRule() {
+		val db = database()
+		val id = db.insertTask("Stretch", at(2, 9), Recurrence.WEEKLY)
+		assertTrue(db.markDone(id, Recurrence.WEEKLY, localDate(at(2)), at(3, 10)))
+		assertTrue(db.updateTask(id, "Stretch", Recurrence.DAILY, at(5, 9)))
+		assertTrue(db.getOpenTasks(at(5, 12)).isEmpty())
+		assertEquals(id, db.getOpenTasks(at(6, 12)).single().id)
+	}
+
+	// Runs every sequence of two rule changes on a task with different
+	// completions. None of them may change whether the task is open today.
+	@Test
+	fun changingTheRuleNeverChangesTodaysState() {
+		val now = at(12, 12)
+		val rules = Recurrence.entries
+		val histories = listOf(
+			emptyList(), listOf(12), listOf(11), listOf(10), listOf(3),
+			listOf(11, 12), listOf(3, 10)
+		)
+		for (first in rules) for (second in rules) for (third in rules) {
+			for (history in histories) {
+				val case = "$first, $second, $third, done on $history"
+				val db = database()
+				val id = db.insertTask("Stretch", at(2, 9), first)
+				history.forEach { day ->
+					val start = db.getTask(id)?.intervalStart(localDate(at(day)))
+					db.markDone(id, first, start, at(day, 10))
+				}
+				val open = db.getOpenTasks(now).size
+				val done = db.getDoneTimestamps(at(1), at(20)).sorted()
+
+				for (rule in listOf(second, third)) {
+					assertTrue(case, db.updateTask(id, "Stretch", rule, now))
+					assertEquals(case, open, db.getOpenTasks(now).size)
+					assertEquals(
+						case, done, db.getDoneTimestamps(at(1), at(20)).sorted()
+					)
+					for (day in 1..12) {
+						val rows = db.getTasksForDay(at(day), at(day + 1), now)
+						assertTrue("$case, day $day: $rows", rows.size <= 1)
+					}
+				}
+
+				if (open == 0) {
+					val last = (1..12).flatMap {
+						db.getTasksForDay(at(it), at(it + 1), now)
+					}.last { it.done != null }
+					assertTrue(case, db.reopen(last, now))
+					assertEquals(case, id, db.getOpenTasks(now).single().id)
+				}
+				db.removeTask(id)
+			}
+		}
 	}
 
 	@Test
