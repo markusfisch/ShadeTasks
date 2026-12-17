@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.text.format.DateFormat
+import android.text.format.DateUtils
 import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
@@ -20,10 +21,8 @@ import android.widget.TextView
 import android.widget.Toast
 import de.markusfisch.android.shadetasks.R
 import de.markusfisch.android.shadetasks.app.db
-import de.markusfisch.android.shadetasks.database.Task
-import de.markusfisch.android.shadetasks.database.completionTime
-import de.markusfisch.android.shadetasks.database.dayOfMonth
-import de.markusfisch.android.shadetasks.database.dayStart
+import de.markusfisch.android.shadetasks.database.DAY
+import de.markusfisch.android.shadetasks.database.Entry
 import de.markusfisch.android.shadetasks.database.localDate
 import de.markusfisch.android.shadetasks.database.monthStart
 import de.markusfisch.android.shadetasks.notification.areTaskNotificationsEnabled
@@ -31,7 +30,6 @@ import de.markusfisch.android.shadetasks.notification.postTaskNotification
 import de.markusfisch.android.shadetasks.receiver.ActionReceiver
 import de.markusfisch.android.shadetasks.widget.MonthView
 import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 
 class MainActivity : Activity() {
@@ -150,53 +148,36 @@ class MainActivity : Activity() {
 			day = today.get(Calendar.DAY_OF_MONTH)
 		}
 		lastToday = localDate(today.timeInMillis)
-		val from = monthStart(year, month)
+		val firstDay = localDate(year, month, 1)
 		monthTitle.text = DateFormat.format(
 			DateFormat.getBestDateTimePattern(Locale.getDefault(), "MMMMyyyy"),
-			from
+			monthStart(year, month)
 		)
 		monthView.setMonth(
 			year,
 			month,
 			day,
-			db.getDoneTimestamps(from, monthStart(year, month, 1))
-				.map { dayOfMonth(it) }
+			db.getDoneDates(firstDay, localDate(year, month + 1, 1))
+				.map { ((it - firstDay) / DAY).toInt() + 1 }
 				.toSet()
 		)
 		updateTaskList()
 	}
 
 	private fun updateTaskList() {
-		adapter.setTasks(
-			db.getTasksForDay(
-				dayStart(year, month, day),
-				dayStart(year, month, day, 1)
-			)
-		)
+		adapter.setEntries(db.getEntries(localDate(year, month, day)))
 	}
 
-	private fun setTaskDone(task: Task, done: Boolean) {
+	private fun setDone(entry: Entry, done: Boolean) {
 		val changed = try {
-			if (done) {
-				db.markDone(
-					task.id,
-					task.recurrence,
-					task.intervalStart,
-					completionTime(
-						dayStart(year, month, day, 1),
-						System.currentTimeMillis()
-					)
-				)
-			} else {
-				db.reopen(task)
-			}
+			if (done) db.check(entry.id) else db.uncheck(entry.id)
 		} catch (_: SQLiteException) {
 			null
 		}
 		// The refreshed list resets the checkbox, so say why.
 		val message = when (changed) {
 			null -> R.string.task_save_failed
-			// The task changed elsewhere, for example in the notification.
+			// The entry changed elsewhere, for example in the notification.
 			false -> R.string.task_list_updated
 			true -> null
 		}
@@ -236,19 +217,30 @@ class MainActivity : Activity() {
 		startActivity(intent)
 	}
 
-	private inner class TaskAdapter : BaseAdapter() {
-		private var tasks: List<Task> = emptyList()
+	// An entry is listed on the date it was due. Say so if it was checked on
+	// another one.
+	private fun formatDone(done: Long, due: Long): String =
+		DateUtils.formatDateTime(
+			this,
+			done,
+			DateUtils.FORMAT_SHOW_TIME or if (localDate(done) != due) {
+				DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH
+			} else 0
+		)
 
-		fun setTasks(tasks: List<Task>) {
-			this.tasks = tasks
+	private inner class TaskAdapter : BaseAdapter() {
+		private var entries: List<Entry> = emptyList()
+
+		fun setEntries(entries: List<Entry>) {
+			this.entries = entries
 			notifyDataSetChanged()
 		}
 
-		override fun getCount() = tasks.size.coerceAtLeast(1)
-		override fun getItem(position: Int) = tasks.getOrNull(position)
-		override fun getItemId(position: Int) = getItem(position)?.id ?: -1L
+		override fun getCount() = entries.size.coerceAtLeast(1)
+		override fun getItem(position: Int) = entries.getOrNull(position)
+		override fun getItemId(position: Int) = getItem(position)?.taskId ?: -1L
 		override fun areAllItemsEnabled() = false
-		override fun isEnabled(position: Int) = position in tasks.indices
+		override fun isEnabled(position: Int) = position in entries.indices
 		override fun getViewTypeCount() = 2
 		override fun getItemViewType(position: Int) =
 			if (isEnabled(position)) 0 else 1
@@ -258,7 +250,7 @@ class MainActivity : Activity() {
 			convertView: View?,
 			parent: ViewGroup
 		): View {
-			val task = getItem(position) ?: return convertView ?: layoutInflater.inflate(
+			val entry = getItem(position) ?: return convertView ?: layoutInflater.inflate(
 				R.layout.item_no_tasks,
 				parent,
 				false
@@ -270,20 +262,19 @@ class MainActivity : Activity() {
 			)
 			val checkbox = view.findViewById<CheckBox>(R.id.done)
 			checkbox.setOnCheckedChangeListener(null)
-			checkbox.isChecked = task.done != null
-			checkbox.isEnabled = !task.planned
-			checkbox.contentDescription = task.text
+			checkbox.isChecked = entry.done != null
+			val planned = entry.done == null &&
+					entry.due > localDate(System.currentTimeMillis())
+			checkbox.isEnabled = !planned
+			checkbox.contentDescription = entry.text
 			checkbox.setOnCheckedChangeListener { _, checked ->
-				setTaskDone(task, checked)
+				setDone(entry, checked)
 			}
 			val timeView = view.findViewById<TextView>(R.id.time)
-			val status = if (task.planned) {
+			val status = if (planned) {
 				getString(R.string.planned)
 			} else {
-				task.done?.let {
-					DateFormat.getTimeFormat(this@MainActivity)
-						.format(Date(it))
-				}
+				entry.done?.let { formatDone(it, entry.due) }
 			}
 			timeView.text = status
 			timeView.visibility = if (status == null) {
@@ -291,7 +282,7 @@ class MainActivity : Activity() {
 			} else {
 				View.VISIBLE
 			}
-			view.findViewById<TextView>(R.id.text).text = task.text
+			view.findViewById<TextView>(R.id.text).text = entry.text
 			return view
 		}
 	}

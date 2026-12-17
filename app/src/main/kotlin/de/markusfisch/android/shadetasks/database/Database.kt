@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteException
 import android.database.sqlite.SQLiteOpenHelper
 
 class Database(context: Context) {
@@ -13,285 +14,171 @@ class Database(context: Context) {
 		text: String,
 		now: Long = System.currentTimeMillis(),
 		recurrence: Recurrence = Recurrence.NONE
-	): Long = db.insert(TASKS, null, ContentValues().apply {
-		put(TASKS_TEXT, text)
-		put(TASKS_START_DATE, localDate(now))
-		put(TASKS_INTERVAL, recurrence.days)
-	})
+	): Long = db.inTransaction {
+		val today = localDate(now)
+		val id = insert(TASKS, null, ContentValues().apply {
+			put(TASKS_TEXT, text)
+			put(TASKS_INTERVAL, recurrence.days)
+			put(TASKS_NEXT, recurrence.next(today, today))
+		})
+		if (id > 0L) insertEntry(id, today)
+		id
+	}
 
+	// Changing the recurrence only changes when the task is due next, which
+	// is tomorrow at the earliest. It never touches the entries.
 	fun updateTask(
 		id: Long,
 		text: String,
 		recurrence: Recurrence?,
 		now: Long = System.currentTimeMillis()
 	): Boolean = db.inTransaction {
+		val today = localDate(now)
+		addDueEntries(today)
 		val task = getTask(id) ?: return@inTransaction false
-		val values = ContentValues().apply { put(TASKS_TEXT, text) }
-		if (recurrence != null && recurrence != task.recurrence) {
-			changeRecurrence(task, recurrence, localDate(now), values)
-		}
-		update(TASKS, values, "$TASKS_ID = ?", arrayOf(id.toString())) > 0
-	}
-
-	// Changing the recurrence must never change whether the task is open
-	// today. So move the completion to where the new recurrence expects it
-	// and let the intervals start on a date that preserves today's state.
-	private fun changeRecurrence(
-		task: Task,
-		recurrence: Recurrence,
-		today: Long,
-		values: ContentValues
-	) {
-		val interval = task.intervalStart(today)
-		val completion = when {
-			task.recurrence == Recurrence.NONE -> null
-			interval != null -> latestCompletion(task, intervalSpan(task, interval))
-			// The last change postponed the start because the task was done.
-			else -> latestCompletion(task)
-		}
-		val done = task.done ?: completion?.done
-
-		// Completions before the current interval no longer count.
-		var start = interval ?: done?.let { localDate(it) } ?: today
-		if (recurrence != Recurrence.NONE && done != null) {
-			val current = recurrence.intervalStart(start, today)
-			if (current != null && localDate(done) < current) {
-				// The completion is too old for the new recurrence. Start
-				// with the next interval so the task stays done today.
-				start = current + recurrence.days * DAY
+		update(TASKS, ContentValues().apply {
+			put(TASKS_TEXT, text)
+			if (recurrence != null && recurrence != task.recurrence) {
+				put(TASKS_INTERVAL, recurrence.days)
+				put(TASKS_NEXT, recurrence.next(lastDue(id, today) ?: today, today))
 			}
-		}
-
-		values.put(TASKS_INTERVAL, recurrence.days)
-		values.put(TASKS_START_DATE, start)
-		if (recurrence == Recurrence.NONE) {
-			completion?.let {
-				deleteCompletion(it.id)
-				values.put(TASKS_DONE, it.done)
-			}
-		} else if (task.done != null) {
-			insertCompletion(task.id, task.done)
-			values.putNull(TASKS_DONE)
-		}
+		}, "$TASKS_ID = ?", arrayOf(id.toString())) > 0
 	}
 
 	fun removeTask(id: Long) {
 		db.delete(TASKS, "$TASKS_ID = ?", arrayOf(id.toString()))
 	}
 
-	fun markDone(
-		id: Long,
-		recurrence: Recurrence,
-		intervalStart: Long?,
-		now: Long = System.currentTimeMillis()
-	): Boolean = db.inTransaction {
-		val task = getTask(id) ?: return@inTransaction false
-		if (task.done != null ||
-			task.recurrence != recurrence ||
-			localDate(now) < task.startDate ||
-			task.intervalStart(localDate(now)) != intervalStart
-		) {
-			return@inTransaction false
-		}
-		if (intervalStart == null) {
-			update(
-				TASKS, ContentValues().apply { put(TASKS_DONE, now) },
-				"$TASKS_ID = ?", arrayOf(id.toString())
-			) > 0
-		} else if (latestCompletion(task, intervalSpan(task, intervalStart)) != null) {
-			false
-		} else {
-			insertCompletion(id, now)
-			true
-		}
-	}
-
-	fun reopen(
-		task: Task,
-		now: Long = System.currentTimeMillis()
-	): Boolean = db.inTransaction {
-		val done = task.done ?: return@inTransaction false
-		val completion = task.completionId
-		if (completion != null) {
-			reopenCompletion(task.id, completion, localDate(now))
-		} else {
-			update(
-				TASKS,
-				ContentValues().apply { putNull(TASKS_DONE) },
-				"$TASKS_ID = ? AND $TASKS_DONE = ?",
-				arrayOf(task.id.toString(), done.toString())
-			) > 0
-		}
-	}
-
-	private fun reopenCompletion(
-		taskId: Long,
-		completionId: Long,
-		today: Long
-	): Boolean {
-		val task = getTask(taskId) ?: return false
-		// If the start was postponed because of this completion (see
-		// changeRecurrence()), the task is due again without it.
-		if (task.startDate > today &&
-			latestCompletion(task)?.id == completionId
-		) {
-			db.update(
-				TASKS,
-				ContentValues().apply { put(TASKS_START_DATE, today) },
-				"$TASKS_ID = ?",
-				arrayOf(taskId.toString())
-			)
-		}
-		return deleteCompletion(completionId)
-	}
-
 	fun getTask(id: Long): Task? = db.rawQuery(
 		"SELECT * FROM $TASKS WHERE $TASKS_ID = ?", arrayOf(id.toString())
 	).use { if (it.moveToFirst()) it.toTask() else null }
 
-	fun getOpenTasks(now: Long = System.currentTimeMillis()): List<Task> =
-		getOpenTasksForDate(localDate(now), localDate(now))
+	// Returns false if the entry is gone or was already checked.
+	fun check(entryId: Long, now: Long = System.currentTimeMillis()): Boolean =
+		db.update(
+			ENTRIES, ContentValues().apply { put(ENTRIES_DONE, now) },
+			"$ENTRIES_ID = ? AND $ENTRIES_DONE IS NULL",
+			arrayOf(entryId.toString())
+		) > 0
 
-	private fun getOpenTasksForDate(
-		day: Long,
-		today: Long
-	): List<Task> {
-		val candidates = db.rawQuery(
-			"""SELECT * FROM $TASKS WHERE $TASKS_DONE IS NULL AND $TASKS_START_DATE <= ?
-				ORDER BY $TASKS_ID DESC""",
-			arrayOf(day.toString())
-		).use { cursor ->
-			buildList {
-				while (cursor.moveToNext()) {
-					val task = cursor.toTask()
-					add(task to task.intervalStart(day))
-				}
-			}
-		}
-		val completed = getTasksCompletedIn(
-			candidates.mapNotNull { (task, start) ->
-				start?.let { task to it }
-			}
-		)
-		return candidates.mapNotNull { (task, start) ->
-			when {
-				start == null -> task.takeIf { day <= today }
-				task.id in completed -> null
-				else -> task.copy(intervalStart = start, planned = day > today)
-			}
-		}
-	}
-
-	// Returns the ids of the tasks that have a completion in the interval
-	// paired with them, using one query for all of them.
-	private fun getTasksCompletedIn(
-		intervals: List<Pair<Task, Long>>
-	): Set<Long> {
-		if (intervals.isEmpty()) return emptySet()
-		val spans = intervals.associate { (task, start) ->
-			task.id to intervalSpan(task, start)
-		}
-		val from = spans.values.minOf { it.from }
-		val to = spans.values.maxOf { it.to }
-		return db.rawQuery(
-			"""SELECT $COMPLETION_TASK, $COMPLETION_DONE FROM $COMPLETIONS
-				WHERE $COMPLETION_DONE >= ? AND $COMPLETION_DONE < ?""",
-			arrayOf(from.toString(), to.toString())
-		).use { cursor ->
-			buildSet {
-				while (cursor.moveToNext()) {
-					val id = cursor.getLong(0)
-					val span = spans[id] ?: continue
-					val done = cursor.getLong(1)
-					if (done >= span.from && done < span.to) add(id)
-				}
-			}
-		}
-	}
-
-	private fun latestCompletion(
-		task: Task,
-		span: TimeSpan = TimeSpan(Long.MIN_VALUE, Long.MAX_VALUE)
-	): Completion? = db.rawQuery(
-		"""SELECT $COMPLETION_ID, $COMPLETION_DONE FROM $COMPLETIONS
-			WHERE $COMPLETION_TASK = ?
-			AND $COMPLETION_DONE >= ? AND $COMPLETION_DONE < ?
-			ORDER BY $COMPLETION_DONE DESC LIMIT 1""",
-		arrayOf(
-			task.id.toString(),
-			span.from.toString(),
-			span.to.toString()
-		)
-	).use {
-		if (it.moveToFirst()) Completion(it.getLong(0), it.getLong(1)) else null
-	}
-
-	// Match completion timestamps against the interval in the current time
-	// zone, just like the calendar history. After a time zone change, a
-	// completion near midnight can move to a neighboring interval. We accept
-	// that edge case to avoid storing a separate interval key.
-	private fun intervalSpan(task: Task, start: Long) = TimeSpan(
-		localDayStart(start),
-		localDayStart(start + task.recurrence.days * DAY)
-	)
-
-	// A span of time from "from" (inclusive) to "to" (exclusive).
-	private class TimeSpan(val from: Long, val to: Long)
-
-	private class Completion(val id: Long, val done: Long)
-
-	private fun deleteCompletion(id: Long): Boolean = db.delete(
-		COMPLETIONS, "$COMPLETION_ID = ?", arrayOf(id.toString())
+	// Returns false if the entry is gone or was already unchecked.
+	fun uncheck(entryId: Long): Boolean = db.update(
+		ENTRIES, ContentValues().apply { putNull(ENTRIES_DONE) },
+		"$ENTRIES_ID = ? AND $ENTRIES_DONE IS NOT NULL",
+		arrayOf(entryId.toString())
 	) > 0
 
-	private fun insertCompletion(taskId: Long, done: Long) {
-		db.insertOrThrow(COMPLETIONS, null, ContentValues().apply {
-			put(COMPLETION_TASK, taskId)
-			put(COMPLETION_DONE, done)
-		})
+	fun getOpenEntries(now: Long = System.currentTimeMillis()): List<Entry> =
+		getEntries(localDate(now), now).filter { it.done == null }
+
+	// Returns the entries that are due on the given date. Today also has the
+	// latest entry of a task if it's still open from an earlier date.
+	fun getEntries(
+		day: Long,
+		now: Long = System.currentTimeMillis()
+	): List<Entry> {
+		val today = localDate(now)
+		try {
+			db.inTransaction { addDueEntries(today) }
+		} catch (_: SQLiteException) {
+			// Without free storage, show at least what is already there.
+		}
+		val entries = queryEntries(
+			"""SELECT e.$ENTRIES_ID, t.$TASKS_ID, t.$TASKS_TEXT, e.$ENTRIES_DUE, e.$ENTRIES_DONE
+				FROM $TASKS t JOIN $ENTRIES e ON e.$ENTRIES_TASK = t.$TASKS_ID
+				WHERE e.$ENTRIES_DUE = (SELECT MAX($ENTRIES_DUE) FROM $ENTRIES
+					WHERE $ENTRIES_TASK = t.$TASKS_ID AND $ENTRIES_DUE <= ?1)
+				AND (e.$ENTRIES_DUE = ?1 OR (?1 = ?2 AND e.$ENTRIES_DONE IS NULL))
+				ORDER BY e.$ENTRIES_DONE, t.$TASKS_ID DESC""",
+			day, today
+		)
+		if (day <= today) return entries
+		return entries + queryEntries(
+			"""SELECT 0, $TASKS_ID, $TASKS_TEXT, ?1, NULL FROM $TASKS
+				WHERE $TASKS_NEXT <= ?1
+				AND (?1 - $TASKS_NEXT) % ($TASKS_INTERVAL * $DAY) = 0
+				ORDER BY $TASKS_ID DESC""",
+			day
+		)
 	}
 
-	fun getTasksForDay(
-		from: Long,
-		to: Long,
-		now: Long = System.currentTimeMillis()
-	): List<Task> {
-		val open = getOpenTasksForDate(localDate(from), localDate(now))
-		val done = db.rawQuery(
-			"""SELECT t.*, t.$TASKS_DONE AS $COMPLETED_AT, NULL AS $COMPLETED_ID
-				FROM $TASKS t WHERE t.$TASKS_DONE >= ?1 AND t.$TASKS_DONE < ?2
-				UNION ALL
-				SELECT t.*, c.$COMPLETION_DONE, c.$COMPLETION_ID
-				FROM $COMPLETIONS c JOIN $TASKS t ON t.$TASKS_ID = c.$COMPLETION_TASK
-				WHERE c.$COMPLETION_DONE >= ?1 AND c.$COMPLETION_DONE < ?2
-				ORDER BY $COMPLETED_AT, $TASKS_ID DESC, $COMPLETED_ID""",
-			arrayOf(from.toString(), to.toString())
-		).use { cursor ->
+	private fun queryEntries(sql: String, vararg args: Long): List<Entry> =
+		db.rawQuery(sql, args.map { it.toString() }.toTypedArray()).use {
 			buildList {
-				val time = cursor.getColumnIndexOrThrow(COMPLETED_AT)
-				val id = cursor.getColumnIndexOrThrow(COMPLETED_ID)
-				while (cursor.moveToNext()) {
-					add(
-						cursor.toTask().copy(
-							done = cursor.getLong(time),
-							completionId = cursor.longOrNull(id)
-						)
+				while (it.moveToNext()) add(
+					Entry(
+						it.getLong(0),
+						it.getLong(1),
+						it.getString(2),
+						it.getLong(3),
+						if (it.isNull(4)) null else it.getLong(4)
 					)
+				)
+			}
+		}
+
+	// Returns the due dates in the given range that have a checked entry.
+	fun getDoneDates(from: Long, to: Long): List<Long> = db.rawQuery(
+		"""SELECT DISTINCT $ENTRIES_DUE FROM $ENTRIES
+			WHERE $ENTRIES_DUE >= ? AND $ENTRIES_DUE < ?
+			AND $ENTRIES_DONE IS NOT NULL""",
+		arrayOf(from.toString(), to.toString())
+	).use {
+		buildList {
+			while (it.moveToNext()) add(it.getLong(0))
+		}
+	}
+
+	// Adds an entry for every date that was reached since the last call.
+	private fun addDueEntries(today: Long) {
+		val tasks = db.rawQuery(
+			"""SELECT $TASKS_ID, $TASKS_INTERVAL, $TASKS_NEXT FROM $TASKS
+				WHERE $TASKS_NEXT <= ?""",
+			arrayOf(today.toString())
+		).use {
+			buildList {
+				while (it.moveToNext()) {
+					add(Triple(it.getLong(0), it.getLong(1) * DAY, it.getLong(2)))
 				}
 			}
 		}
-		return open + done
+		for ((id, interval, next) in tasks) {
+			var due = next
+			while (due <= today) {
+				db.insertEntry(id, due)
+				due += interval
+			}
+			db.update(
+				TASKS, ContentValues().apply { put(TASKS_NEXT, due) },
+				"$TASKS_ID = ?", arrayOf(id.toString())
+			)
+		}
+		// An open one-time task isn't bound to a date. It moves along with
+		// today until it's checked.
+		db.execSQL(
+			"""UPDATE OR IGNORE $ENTRIES SET $ENTRIES_DUE = ?1
+				WHERE $ENTRIES_DONE IS NULL AND $ENTRIES_DUE != ?1
+				AND $ENTRIES_TASK IN (SELECT $TASKS_ID FROM $TASKS WHERE $TASKS_INTERVAL = 0)
+				AND $ENTRIES_DUE = (SELECT MAX(l.$ENTRIES_DUE) FROM $ENTRIES l
+					WHERE l.$ENTRIES_TASK = $ENTRIES.$ENTRIES_TASK)""",
+			arrayOf<Any>(today)
+		)
 	}
 
-	fun getDoneTimestamps(from: Long, to: Long): List<Long> = db.rawQuery(
-		"""SELECT $TASKS_DONE FROM $TASKS WHERE $TASKS_DONE >= ?1 AND $TASKS_DONE < ?2
-			UNION ALL SELECT $COMPLETION_DONE FROM $COMPLETIONS
-			WHERE $COMPLETION_DONE >= ?1 AND $COMPLETION_DONE < ?2""",
-		arrayOf(from.toString(), to.toString())
-	).use { cursor ->
-		buildList {
-			while (cursor.moveToNext()) add(cursor.getLong(0))
-		}
+	// The entry can already exist if the clock was set back.
+	private fun SQLiteDatabase.insertEntry(taskId: Long, due: Long) {
+		insertWithOnConflict(ENTRIES, null, ContentValues().apply {
+			put(ENTRIES_TASK, taskId)
+			put(ENTRIES_DUE, due)
+		}, SQLiteDatabase.CONFLICT_IGNORE)
+	}
+
+	private fun lastDue(taskId: Long, today: Long): Long? = db.rawQuery(
+		"""SELECT MAX($ENTRIES_DUE) FROM $ENTRIES
+			WHERE $ENTRIES_TASK = ? AND $ENTRIES_DUE <= ?""",
+		arrayOf(taskId.toString(), today.toString())
+	).use {
+		if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null
 	}
 
 	private class OpenHelper(context: Context) :
@@ -308,23 +195,19 @@ class Database(context: Context) {
 				"""CREATE TABLE $TASKS (
 					$TASKS_ID INTEGER PRIMARY KEY AUTOINCREMENT,
 					$TASKS_TEXT TEXT NOT NULL,
-					$TASKS_START_DATE DATE NOT NULL,
-					$TASKS_DONE TIMESTAMP,
 					$TASKS_INTERVAL INTEGER NOT NULL DEFAULT 0
-						CHECK ($TASKS_INTERVAL IN (0, 1, 7, 30)))"""
+						CHECK ($TASKS_INTERVAL IN (0, 1, 7, 30)),
+					$TASKS_NEXT DATE)"""
 			)
 			db.execSQL(
-				"""CREATE TABLE $COMPLETIONS (
-					$COMPLETION_ID INTEGER PRIMARY KEY AUTOINCREMENT,
-					$COMPLETION_TASK INTEGER NOT NULL REFERENCES $TASKS($TASKS_ID) ON DELETE CASCADE,
-					$COMPLETION_DONE TIMESTAMP NOT NULL)"""
+				"""CREATE TABLE $ENTRIES (
+					$ENTRIES_ID INTEGER PRIMARY KEY AUTOINCREMENT,
+					$ENTRIES_TASK INTEGER NOT NULL REFERENCES $TASKS($TASKS_ID) ON DELETE CASCADE,
+					$ENTRIES_DUE DATE NOT NULL,
+					$ENTRIES_DONE TIMESTAMP,
+					UNIQUE ($ENTRIES_TASK, $ENTRIES_DUE))"""
 			)
-			db.execSQL("CREATE INDEX tasks_by_done ON $TASKS ($TASKS_DONE)")
-			db.execSQL(
-				"""CREATE INDEX completions_by_task_and_done
-					ON $COMPLETIONS ($COMPLETION_TASK, $COMPLETION_DONE)"""
-			)
-			db.execSQL("CREATE INDEX completions_by_done ON $COMPLETIONS ($COMPLETION_DONE)")
+			db.execSQL("CREATE INDEX entries_by_due ON $ENTRIES ($ENTRIES_DUE)")
 		}
 
 		override fun onUpgrade(
@@ -339,23 +222,21 @@ class Database(context: Context) {
 	}
 
 	companion object {
-		private const val SCHEMA_VERSION = 1
+		private const val SCHEMA_VERSION = 3
 
 		const val FILE_NAME = "tasks.db"
 		const val TASKS = "tasks"
 		const val TASKS_ID = "_id"
 		const val TASKS_TEXT = "text"
-		// Named after its initial value. Renaming it would need a migration.
-		const val TASKS_START_DATE = "created_date"
-		const val TASKS_DONE = "done"
 		const val TASKS_INTERVAL = "interval_days"
+		// The first due date that has no entry yet.
+		private const val TASKS_NEXT = "next_due"
 
-		private const val COMPLETIONS = "completions"
-		private const val COMPLETION_ID = "_id"
-		private const val COMPLETION_TASK = "fk_task"
-		private const val COMPLETION_DONE = "done"
-		private const val COMPLETED_AT = "completed_at"
-		private const val COMPLETED_ID = "completion_id"
+		const val ENTRIES = "entries"
+		private const val ENTRIES_ID = "_id"
+		private const val ENTRIES_TASK = "fk_task"
+		private const val ENTRIES_DUE = "due"
+		private const val ENTRIES_DONE = "done"
 	}
 }
 
@@ -372,14 +253,9 @@ private inline fun <T> SQLiteDatabase.inTransaction(
 	}
 }
 
-private fun Cursor.longOrNull(index: Int): Long? =
-	if (isNull(index)) null else getLong(index)
-
 private fun Cursor.toTask(): Task = Task(
 	getLong(getColumnIndexOrThrow(Database.TASKS_ID)),
 	getString(getColumnIndexOrThrow(Database.TASKS_TEXT)),
-	getLong(getColumnIndexOrThrow(Database.TASKS_START_DATE)),
-	longOrNull(getColumnIndexOrThrow(Database.TASKS_DONE)),
 	Recurrence.entries.first {
 		it.days == getInt(getColumnIndexOrThrow(Database.TASKS_INTERVAL))
 	}

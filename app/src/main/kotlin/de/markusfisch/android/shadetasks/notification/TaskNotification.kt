@@ -19,7 +19,7 @@ import de.markusfisch.android.shadetasks.R
 import de.markusfisch.android.shadetasks.activity.EditTaskActivity
 import de.markusfisch.android.shadetasks.activity.MainActivity
 import de.markusfisch.android.shadetasks.app.db
-import de.markusfisch.android.shadetasks.database.Task
+import de.markusfisch.android.shadetasks.database.Entry
 import de.markusfisch.android.shadetasks.receiver.ActionReceiver
 import de.markusfisch.android.shadetasks.receiver.scheduleTaskRefresh
 
@@ -36,11 +36,11 @@ private const val REQUEST_DONE = 4
 private const val REQUEST_EDIT = 5
 private const val COMPLETION_FEEDBACK_MS = 300L
 
-private val recentlyCompleted = mutableListOf<Task>()
+private val recentlyCompleted = mutableListOf<Entry>()
 private val notificationHandler = Handler(Looper.getMainLooper())
 
-internal fun Context.showTaskCompletion(task: Task, onFinished: () -> Unit) {
-	val completed = task.copy(done = System.currentTimeMillis())
+internal fun Context.showTaskCompletion(entry: Entry, onFinished: () -> Unit) {
+	val completed = entry.copy(done = System.currentTimeMillis())
 	val context = applicationContext
 	recentlyCompleted.add(completed)
 	notificationHandler.postDelayed({
@@ -86,16 +86,15 @@ fun Context.areTaskNotificationsEnabled(): Boolean {
 }
 
 private fun Context.buildTaskNotification(): Notification {
-	val openTasks = db.getOpenTasks()
-	val openCount = openTasks.size
+	val openEntries = db.getOpenEntries()
+	val openCount = openEntries.size
 	val feedback = recentlyCompleted.filter { completed ->
-		openTasks.none {
-			it.id == completed.id &&
-					it.intervalStart == completed.intervalStart
+		openEntries.none {
+			it.taskId == completed.taskId
 		}
 	}
-	val tasks = (openTasks + feedback)
-		.sortedByDescending { it.id }
+	val entries = (openEntries + feedback)
+		.sortedByDescending { it.taskId }
 		.take(MAX_VISIBLE_TASKS)
 
 	val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -141,9 +140,9 @@ private fun Context.buildTaskNotification(): Notification {
 		)
 		.addAction(buildAddAction())
 		.setStyle(Notification.DecoratedCustomViewStyle())
-		.setCustomBigContentView(buildTaskList(tasks, openCount))
-	if (openTasks.isNotEmpty()) {
-		builder.setContentText(openTasks.joinToString(", ") { it.text })
+		.setCustomBigContentView(buildTaskList(entries, openCount))
+	if (openEntries.isNotEmpty()) {
+		builder.setContentText(openEntries.joinToString(", ") { it.text })
 	}
 	return builder.build()
 }
@@ -172,21 +171,21 @@ private fun Context.buildAddAction(): Notification.Action {
 }
 
 private fun Context.buildTaskList(
-	tasks: List<Task>,
+	entries: List<Entry>,
 	openCount: Int
 ): RemoteViews {
 	val views = RemoteViews(packageName, R.layout.notification_tasks)
 	views.removeAllViews(R.id.tasks)
-	tasks.forEach { task ->
+	entries.forEach { entry ->
 		val row = RemoteViews(packageName, R.layout.notification_task)
-		row.setTextViewText(R.id.text, task.text)
-		if (task.done == null) {
+		row.setTextViewText(R.id.text, entry.text)
+		if (entry.done == null) {
 			row.setOnClickPendingIntent(
 				R.id.check,
 				actionPendingIntent(
 					ActionReceiver.ACTION_DONE,
 					REQUEST_DONE,
-					task
+					entry
 				)
 			)
 		} else {
@@ -212,9 +211,9 @@ private fun Context.buildTaskList(
 				Intent(this, EditTaskActivity::class.java)
 					.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 					.setData(
-						Uri.fromParts("today-task", task.id.toString(), null)
+						Uri.fromParts("today-task", entry.taskId.toString(), null)
 					)
-					.putExtra(EditTaskActivity.EXTRA_TASK_ID, task.id),
+					.putExtra(EditTaskActivity.EXTRA_TASK_ID, entry.taskId),
 				PendingIntent.FLAG_IMMUTABLE or
 						PendingIntent.FLAG_UPDATE_CURRENT
 			)
@@ -223,9 +222,9 @@ private fun Context.buildTaskList(
 	}
 	views.setViewVisibility(
 		R.id.empty,
-		if (tasks.isEmpty()) View.VISIBLE else View.GONE
+		if (entries.isEmpty()) View.VISIBLE else View.GONE
 	)
-	val more = openCount - tasks.count { it.done == null }
+	val more = openCount - entries.count { it.done == null }
 	if (more > 0) {
 		views.setTextViewText(
 			R.id.more,
@@ -241,23 +240,12 @@ private fun Context.buildTaskList(
 private fun Context.actionPendingIntent(
 	action: String,
 	requestCode: Int,
-	task: Task? = null
+	entry: Entry? = null
 ): PendingIntent {
 	val intent = Intent(this, ActionReceiver::class.java).setAction(action)
-	if (task != null) {
-		intent.data = Uri.fromParts(
-			"today-task",
-			task.id.toString(),
-			"${task.recurrence.days}/${task.intervalStart}"
-		)
-		intent.putExtra(ActionReceiver.EXTRA_TASK_ID, task.id)
-		intent.putExtra(
-			ActionReceiver.EXTRA_INTERVAL_DAYS,
-			task.recurrence.days
-		)
-		task.intervalStart?.let {
-			intent.putExtra(ActionReceiver.EXTRA_INTERVAL_START, it)
-		}
+	if (entry != null) {
+		intent.data = Uri.fromParts("today-entry", entry.id.toString(), null)
+		intent.putExtra(ActionReceiver.EXTRA_ENTRY_ID, entry.id)
 	}
 	return PendingIntent.getBroadcast(
 		this,

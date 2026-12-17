@@ -150,12 +150,12 @@ class EditTaskActivityTest {
 			intent,
 			Bundle().apply { putCharSequence(KEY_TASK_TEXT, "Unsaved task") }
 		)
-		val openTasks = db.getOpenTasks()
+		val openEntries = db.getOpenEntries()
 
 		ActionReceiver().onReceive(context, intent)
 
 		assertEquals(context.getString(R.string.task_save_failed), ShadowToast.getTextOfLatestToast())
-		assertEquals(openTasks, db.getOpenTasks())
+		assertEquals(openEntries, db.getOpenEntries())
 	}
 
 	private fun assertFailedSaveKeepsDraft(activity: EditTaskActivity) {

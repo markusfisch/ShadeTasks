@@ -8,8 +8,6 @@ import android.database.sqlite.SQLiteException
 import android.widget.Toast
 import de.markusfisch.android.shadetasks.R
 import de.markusfisch.android.shadetasks.app.db
-import de.markusfisch.android.shadetasks.database.Recurrence
-import de.markusfisch.android.shadetasks.database.localDate
 import de.markusfisch.android.shadetasks.database.normalizeTaskText
 import de.markusfisch.android.shadetasks.notification.KEY_TASK_TEXT
 import de.markusfisch.android.shadetasks.notification.postTaskNotification
@@ -19,37 +17,18 @@ class ActionReceiver : BroadcastReceiver() {
 	override fun onReceive(context: Context, intent: Intent?) {
 		val changed = when (intent?.action) {
 			ACTION_DONE -> {
-				val id = intent.getLongExtra(EXTRA_TASK_ID, 0L)
-				val intervalStart = intent.getLongExtra(
-					EXTRA_INTERVAL_START,
-					Long.MIN_VALUE
-				).takeUnless { it == Long.MIN_VALUE }
-				val task = if (id > 0L) db.getTask(id) else null
-				val now = System.currentTimeMillis()
-				val intervalDays = intent.getIntExtra(EXTRA_INTERVAL_DAYS, -1)
-				if (task != null) {
-					if (task.recurrence.days != intervalDays ||
-						task.intervalStart(localDate(now)) != intervalStart
-					) {
-						Toast.makeText(
-							context,
-							R.string.task_list_updated,
-							Toast.LENGTH_SHORT
-						).show()
-					} else if (
-						markDone(context, id, task.recurrence, intervalStart, now)
-					) {
-						val pending = goAsync()
-						context.showTaskCompletion(
-							task.copy(intervalStart = intervalStart)
-						) {
-							pending.finish()
-						}
-						dispatchTaskChange()
-						return
-					}
+				val id = intent.getLongExtra(EXTRA_ENTRY_ID, 0L)
+				// An old notification can show an entry that isn't the
+				// latest one anymore. It's checked all the same.
+				val entry = db.getOpenEntries().find { it.id == id }
+				val checked = check(context, id)
+				if (checked && entry != null) {
+					val pending = goAsync()
+					context.showTaskCompletion(entry) { pending.finish() }
+					dispatchTaskChange()
+					return
 				}
-				false
+				checked
 			}
 
 			ACTION_ADD -> {
@@ -86,21 +65,15 @@ class ActionReceiver : BroadcastReceiver() {
 		}
 	}
 
-	private fun markDone(
-		context: Context,
-		id: Long,
-		recurrence: Recurrence,
-		intervalStart: Long?,
-		now: Long
-	): Boolean = try {
-		db.markDone(id, recurrence, intervalStart, now)
-	} catch (_: SQLiteException) {
-		Toast.makeText(
-			context,
-			R.string.task_save_failed,
-			Toast.LENGTH_SHORT
-		).show()
-		false
+	private fun check(context: Context, entryId: Long): Boolean {
+		val message = try {
+			if (db.check(entryId)) return true
+			R.string.task_list_updated
+		} catch (_: SQLiteException) {
+			R.string.task_save_failed
+		}
+		Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+		return false
 	}
 
 	companion object {
@@ -113,8 +86,6 @@ class ActionReceiver : BroadcastReceiver() {
 		const val ACTION_DONE = "de.markusfisch.android.shadetasks.DONE"
 		const val ACTION_ADD = "de.markusfisch.android.shadetasks.ADD"
 		const val ACTION_RESTORE = "de.markusfisch.android.shadetasks.RESTORE"
-		const val EXTRA_TASK_ID = "task_id"
-		const val EXTRA_INTERVAL_START = "interval_start"
-		const val EXTRA_INTERVAL_DAYS = "interval_days"
+		const val EXTRA_ENTRY_ID = "entry_id"
 	}
 }

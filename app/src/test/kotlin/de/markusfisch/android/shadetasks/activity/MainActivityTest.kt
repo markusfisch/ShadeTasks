@@ -3,9 +3,9 @@ package de.markusfisch.android.shadetasks.activity
 import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import android.os.Bundle
-import android.os.SystemClock
 import android.widget.CheckBox
 import android.widget.ListView
+import android.widget.TextView
 import de.markusfisch.android.shadetasks.R
 import de.markusfisch.android.shadetasks.app.db
 import de.markusfisch.android.shadetasks.database.Database
@@ -15,14 +15,16 @@ import de.markusfisch.android.shadetasks.receiver.ActionReceiver
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowToast
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 import java.util.TimeZone
 
 @RunWith(RobolectricTestRunner::class)
@@ -59,35 +61,42 @@ class MainActivityTest {
 	}
 
 	@Test
-	fun reopeningCompletionKeepsTheSelectedDay() {
-		val due = Calendar.getInstance().apply {
-			clear()
-			set(2026, Calendar.DECEMBER, 7, 12, 0)
-		}
-		val completed = (due.clone() as Calendar).apply { add(Calendar.DATE, 1) }
-		val now = (due.clone() as Calendar).apply { add(Calendar.DATE, 2) }
-		SystemClock.setCurrentTimeMillis(now.timeInMillis)
+	fun missedEntryCanBeCheckedAndUncheckedOnItsDay() {
+		val due = Calendar.getInstance().apply { add(Calendar.DATE, -9) }
+		val selected = listOf(
+			due.get(Calendar.YEAR),
+			due.get(Calendar.MONTH),
+			due.get(Calendar.DAY_OF_MONTH)
+		)
+		val today = SimpleDateFormat("MMM d", Locale.US).format(Date())
 
 		val id = db.insertTask("Stretch", due.timeInMillis, Recurrence.WEEKLY)
 		taskId = id
-		db.markDone(id, Recurrence.WEEKLY, localDate(due.timeInMillis), completed.timeInMillis)
 		val saved = Bundle().apply {
-			putInt("year", 2026)
-			putInt("month", Calendar.DECEMBER)
-			putInt("day", 8)
-			putLong("last_today_date", localDate(now.timeInMillis))
+			putInt("year", selected[0])
+			putInt("month", selected[1])
+			putInt("day", selected[2])
+			putLong("last_today_date", localDate(System.currentTimeMillis()))
 		}
 		Robolectric.buildActivity(MainActivity::class.java).setup(saved).use {
 			val list = it.get().findViewById<ListView>(R.id.task_list)
-			val completedRow = list.adapter.getView(list.count - 1, null, list)
-			completedRow.findViewById<CheckBox>(R.id.done).performClick()
-
-			val reopened = Bundle()
-			it.saveInstanceState(reopened)
-			assertEquals(listOf(2026, Calendar.DECEMBER, 8), selection(reopened))
-			assertEquals(id, list.adapter.getItemId(list.count - 1))
-			val openRow = list.adapter.getView(list.count - 1, null, list)
-			assertEquals(false, openRow.findViewById<CheckBox>(R.id.done).isChecked)
+			for (checked in listOf(false, true, false)) {
+				assertEquals(id, list.adapter.getItemId(list.count - 1))
+				val row = list.adapter.getView(list.count - 1, null, list)
+				val checkBox = row.findViewById<CheckBox>(R.id.done)
+				assertEquals(checked, checkBox.isChecked)
+				// It was checked on another day, so the row says when.
+				val time = row.findViewById<TextView>(R.id.time).text
+				assertEquals(checked, time.contains(today))
+				checkBox.performClick()
+			}
+			val state = Bundle()
+			it.saveInstanceState(state)
+			assertEquals(selected, selection(state))
+			assertEquals(
+				listOf(localDate(due.timeInMillis)),
+				db.getDoneDates(0L, Long.MAX_VALUE)
+			)
 		}
 	}
 
@@ -102,7 +111,7 @@ class MainActivityTest {
 			}
 			val row = list.adapter.getView(position, null, list)
 			// Complete the task elsewhere, so the shown row is stale.
-			db.markDone(id, Recurrence.NONE, null)
+			db.check(db.getOpenEntries().single { entry -> entry.taskId == id }.id)
 
 			row.findViewById<CheckBox>(R.id.done).performClick()
 
@@ -125,7 +134,7 @@ class MainActivityTest {
 				SQLiteDatabase.OPEN_READWRITE
 			).use { database ->
 				database.execSQL(
-					"""CREATE TRIGGER reject_update BEFORE UPDATE ON ${Database.TASKS}
+					"""CREATE TRIGGER reject_update BEFORE UPDATE ON ${Database.ENTRIES}
 						BEGIN SELECT RAISE(ABORT, 'rejected'); END"""
 				)
 				try {
@@ -143,14 +152,17 @@ class MainActivityTest {
 					ShadowToast.reset()
 					val intent = Intent(activity, ActionReceiver::class.java)
 						.setAction(ActionReceiver.ACTION_DONE)
-						.putExtra(ActionReceiver.EXTRA_TASK_ID, id)
-						.putExtra(ActionReceiver.EXTRA_INTERVAL_DAYS, 0)
+						.putExtra(
+							ActionReceiver.EXTRA_ENTRY_ID,
+							db.getOpenEntries().single().id
+						)
 					ActionReceiver().onReceive(activity, intent)
 					assertEquals(
 						activity.getString(R.string.task_save_failed),
 						ShadowToast.getTextOfLatestToast()
 					)
-					assertNull(db.getTask(id)?.done)
+					assertEquals(id, db.getOpenEntries().single().taskId)
+					assertEquals(0, db.getDoneDates(0L, Long.MAX_VALUE).size)
 				} finally {
 					database.execSQL("DROP TRIGGER reject_update")
 				}

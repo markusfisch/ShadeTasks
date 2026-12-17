@@ -7,7 +7,7 @@ import de.markusfisch.android.shadetasks.app.db
 import de.markusfisch.android.shadetasks.database.Recurrence
 import de.markusfisch.android.shadetasks.database.localDate
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNotNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -21,7 +21,7 @@ import java.util.Calendar
 @Config(sdk = [35])
 class TaskRefreshTest {
 	@Test
-	fun staleCompletionRefreshesNotificationWithoutCompletingEitherOccurrence() {
+	fun staleCheckOnlyRefreshesTheNotification() {
 		val context = RuntimeEnvironment.getApplication()
 		val now = System.currentTimeMillis()
 		val yesterday = Calendar.getInstance().apply {
@@ -29,17 +29,21 @@ class TaskRefreshTest {
 			add(Calendar.DATE, -1)
 		}.timeInMillis
 		val id = db.insertTask("Stretch", yesterday, Recurrence.DAILY)
+		// Checked in the app, but the notification still shows it.
+		val stale = db.getOpenEntries(yesterday).single { it.taskId == id }
+		db.check(stale.id, yesterday)
 		val intent = Intent(context, ActionReceiver::class.java)
 			.setAction(ActionReceiver.ACTION_DONE)
-			.putExtra(ActionReceiver.EXTRA_TASK_ID, id)
-			.putExtra(ActionReceiver.EXTRA_INTERVAL_START, localDate(yesterday))
-			.putExtra(ActionReceiver.EXTRA_INTERVAL_DAYS, 1)
+			.putExtra(ActionReceiver.EXTRA_ENTRY_ID, stale.id)
 
 		ActionReceiver().onReceive(context, intent)
 
 		assertEquals(context.getString(R.string.task_list_updated), ShadowToast.getTextOfLatestToast())
-		assertTrue(db.getDoneTimestamps(yesterday, now + 1).isEmpty())
-		assertEquals(localDate(now), db.getOpenTasks(now).single { it.id == id }.intervalStart)
+		assertEquals(
+			yesterday,
+			db.getEntries(localDate(yesterday), now).single { it.taskId == id }.done
+		)
+		assertEquals(localDate(now), db.getOpenEntries(now).single { it.taskId == id }.due)
 		val alarmManager = context.getSystemService(AlarmManager::class.java)
 		val alarm = shadowOf(alarmManager).peekNextScheduledAlarm()
 		assertEquals(AlarmManager.RTC_WAKEUP, alarm?.getType())
@@ -53,5 +57,29 @@ class TaskRefreshTest {
 			set(Calendar.MILLISECOND, 0)
 		}.timeInMillis
 		assertEquals(midnight, alarm?.getTriggerAtMs())
+	}
+
+	@Test
+	fun oldNotificationChecksTheEntryItShows() {
+		val context = RuntimeEnvironment.getApplication()
+		val yesterday = Calendar.getInstance().apply {
+			add(Calendar.DATE, -1)
+		}.timeInMillis
+		val id = db.insertTask("Stretch", yesterday, Recurrence.DAILY)
+		val shown = db.getOpenEntries(yesterday).single { it.taskId == id }
+
+		ActionReceiver().onReceive(
+			context, Intent(context, ActionReceiver::class.java)
+				.setAction(ActionReceiver.ACTION_DONE)
+				.putExtra(ActionReceiver.EXTRA_ENTRY_ID, shown.id)
+		)
+
+		assertNotNull(
+			db.getEntries(localDate(yesterday)).single { it.taskId == id }.done
+		)
+		assertEquals(
+			localDate(System.currentTimeMillis()),
+			db.getOpenEntries().single { it.taskId == id }.due
+		)
 	}
 }
