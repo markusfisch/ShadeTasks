@@ -3,6 +3,7 @@ package de.markusfisch.android.shadetasks.receiver
 import android.app.AlarmManager
 import android.content.Intent
 import de.markusfisch.android.shadetasks.R
+import de.markusfisch.android.shadetasks.STRETCH
 import de.markusfisch.android.shadetasks.app.db
 import de.markusfisch.android.shadetasks.database.Recurrence
 import de.markusfisch.android.shadetasks.database.localDate
@@ -28,7 +29,7 @@ class TaskRefreshTest {
 			timeInMillis = now
 			add(Calendar.DATE, -1)
 		}.timeInMillis
-		val id = db.insertTask("Stretch", yesterday, Recurrence.DAILY)
+		val id = db.insertTask(STRETCH, yesterday, Recurrence.DAILY)
 		// Checked in the app, but the notification still shows it.
 		val stale = db.getOpenEntries(yesterday).single { it.taskId == id }
 		db.check(stale.id, yesterday)
@@ -65,7 +66,7 @@ class TaskRefreshTest {
 		val yesterday = Calendar.getInstance().apply {
 			add(Calendar.DATE, -1)
 		}.timeInMillis
-		val id = db.insertTask("Stretch", yesterday, Recurrence.DAILY)
+		val id = db.insertTask(STRETCH, yesterday, Recurrence.DAILY)
 		val shown = db.getOpenEntries(yesterday).single { it.taskId == id }
 
 		ActionReceiver().onReceive(

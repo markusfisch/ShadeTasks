@@ -66,7 +66,7 @@ class MonthView(context: Context, attrs: AttributeSet?) :
 		for ((index, view) in dayViews.withIndex()) {
 			val day = index - firstCell + 1
 			if (day < 1 || day > daysInMonth) {
-				view.text = ""
+				view.text = null
 				view.visibility = if (index >= 35 &&
 					firstCell + daysInMonth <= 35
 				) GONE else INVISIBLE

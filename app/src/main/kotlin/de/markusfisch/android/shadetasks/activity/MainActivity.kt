@@ -287,14 +287,15 @@ class MainActivity : Activity() {
 		}
 	}
 
-	private companion object {
-		const val TWO_PANE_MIN_WIDTH_DP = 640
-		const val STATE_YEAR = "year"
-		const val STATE_MONTH = "month"
-		const val STATE_DAY = "day"
-		const val STATE_LAST_TODAY = "last_today_date"
-		const val PREFS = "prefs"
-		const val PREF_ASKED = "asked_for_notifications"
-		const val REQUEST_NOTIFICATIONS = 1
+	companion object {
+		internal const val STATE_YEAR = "year"
+		internal const val STATE_MONTH = "month"
+		internal const val STATE_DAY = "day"
+		internal const val STATE_LAST_TODAY = "last_today_date"
+
+		private const val TWO_PANE_MIN_WIDTH_DP = 640
+		private const val PREFS = "prefs"
+		private const val PREF_ASKED = "asked_for_notifications"
+		private const val REQUEST_NOTIFICATIONS = 1
 	}
 }

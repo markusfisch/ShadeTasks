@@ -6,7 +6,9 @@ import android.os.Bundle
 import android.widget.CheckBox
 import android.widget.ListView
 import android.widget.TextView
+import de.markusfisch.android.shadetasks.CALL_BACK
 import de.markusfisch.android.shadetasks.R
+import de.markusfisch.android.shadetasks.STRETCH
 import de.markusfisch.android.shadetasks.app.db
 import de.markusfisch.android.shadetasks.database.Database
 import de.markusfisch.android.shadetasks.database.Recurrence
@@ -70,13 +72,13 @@ class MainActivityTest {
 		)
 		val today = SimpleDateFormat("MMM d", Locale.US).format(Date())
 
-		val id = db.insertTask("Stretch", due.timeInMillis, Recurrence.WEEKLY)
+		val id = db.insertTask(STRETCH, due.timeInMillis, Recurrence.WEEKLY)
 		taskId = id
 		val saved = Bundle().apply {
-			putInt("year", selected[0])
-			putInt("month", selected[1])
-			putInt("day", selected[2])
-			putLong("last_today_date", localDate(System.currentTimeMillis()))
+			putInt(MainActivity.STATE_YEAR, selected[0])
+			putInt(MainActivity.STATE_MONTH, selected[1])
+			putInt(MainActivity.STATE_DAY, selected[2])
+			putLong(MainActivity.STATE_LAST_TODAY, localDate(System.currentTimeMillis()))
 		}
 		Robolectric.buildActivity(MainActivity::class.java).setup(saved).use {
 			val list = it.get().findViewById<ListView>(R.id.task_list)
@@ -102,7 +104,7 @@ class MainActivityTest {
 
 	@Test
 	fun failedCompletionExplainsTheRefreshedList() {
-		val id = db.insertTask("Call back")
+		val id = db.insertTask(CALL_BACK)
 		taskId = id
 		Robolectric.buildActivity(MainActivity::class.java).setup().use {
 			val list = it.get().findViewById<ListView>(R.id.task_list)
@@ -124,7 +126,7 @@ class MainActivityTest {
 
 	@Test
 	fun rejectedCompletionShowsErrorInAppAndNotification() {
-		val id = db.insertTask("Call back")
+		val id = db.insertTask(CALL_BACK)
 		taskId = id
 		Robolectric.buildActivity(MainActivity::class.java).setup().use {
 			val activity = it.get()
@@ -175,8 +177,8 @@ class MainActivityTest {
 	}
 
 	private fun selection(state: Bundle) = listOf(
-		state.getInt("year"),
-		state.getInt("month"),
-		state.getInt("day")
+		state.getInt(MainActivity.STATE_YEAR),
+		state.getInt(MainActivity.STATE_MONTH),
+		state.getInt(MainActivity.STATE_DAY)
 	)
 }

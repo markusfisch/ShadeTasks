@@ -6,6 +6,7 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteException
 import android.database.sqlite.SQLiteOpenHelper
+import android.provider.BaseColumns
 
 class Database(context: Context) {
 	private val db: SQLiteDatabase = OpenHelper(context).writableDatabase
@@ -42,11 +43,11 @@ class Database(context: Context) {
 				put(TASKS_INTERVAL, recurrence.days)
 				put(TASKS_NEXT, recurrence.next(lastDue(id, today) ?: today, today))
 			}
-		}, "$TASKS_ID = ?", arrayOf(id.toString())) > 0
+		}, WHERE_TASK, arrayOf(id.toString())) > 0
 	}
 
 	fun removeTask(id: Long) {
-		db.delete(TASKS, "$TASKS_ID = ?", arrayOf(id.toString()))
+		db.delete(TASKS, WHERE_TASK, arrayOf(id.toString()))
 	}
 
 	fun getTask(id: Long): Task? = db.rawQuery(
@@ -150,7 +151,7 @@ class Database(context: Context) {
 			}
 			db.update(
 				TASKS, ContentValues().apply { put(TASKS_NEXT, due) },
-				"$TASKS_ID = ?", arrayOf(id.toString())
+				WHERE_TASK, arrayOf(id.toString())
 			)
 		}
 		// An open one-time task isn't bound to a date. It moves along with
@@ -226,14 +227,15 @@ class Database(context: Context) {
 
 		const val FILE_NAME = "tasks.db"
 		const val TASKS = "tasks"
-		const val TASKS_ID = "_id"
+		const val TASKS_ID = BaseColumns._ID
 		const val TASKS_TEXT = "text"
 		const val TASKS_INTERVAL = "interval_days"
+		private const val WHERE_TASK = "$TASKS_ID = ?"
 		// The first due date that has no entry yet.
 		private const val TASKS_NEXT = "next_due"
 
 		const val ENTRIES = "entries"
-		private const val ENTRIES_ID = "_id"
+		private const val ENTRIES_ID = BaseColumns._ID
 		private const val ENTRIES_TASK = "fk_task"
 		private const val ENTRIES_DUE = "due"
 		private const val ENTRIES_DONE = "done"

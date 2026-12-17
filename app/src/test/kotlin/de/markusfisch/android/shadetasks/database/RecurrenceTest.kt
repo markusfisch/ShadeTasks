@@ -1,7 +1,5 @@
 package de.markusfisch.android.shadetasks.database
 
-import java.util.Calendar
-import java.util.TimeZone
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -29,8 +27,5 @@ class RecurrenceTest {
 	}
 
 	private fun date(year: Int, month: Int, day: Int) =
-		Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
-			clear()
-			set(year, month - 1, day)
-		}.timeInMillis
+		localDate(year, month - 1, day)
 }

@@ -30,11 +30,13 @@ class TimeTest {
 
 	@Test
 	fun normalizeTaskTextLimitsLength() {
-		val long = "a".repeat(MAX_TASK_TEXT_LENGTH + 10)
+		val letter = "a"
+		val filler = letter.repeat(MAX_TASK_TEXT_LENGTH - 1)
+		val long = letter.repeat(MAX_TASK_TEXT_LENGTH + 10)
 		assertEquals(MAX_TASK_TEXT_LENGTH, normalizeTaskText(long)?.length)
-		val emoji = "a".repeat(MAX_TASK_TEXT_LENGTH - 1) + "\uD83D\uDE00"
-		assertEquals("a".repeat(MAX_TASK_TEXT_LENGTH - 1), normalizeTaskText(emoji))
-		val space = "a".repeat(MAX_TASK_TEXT_LENGTH - 1) + " b"
-		assertEquals("a".repeat(MAX_TASK_TEXT_LENGTH - 1), normalizeTaskText(space))
+		val emoji = filler + "\uD83D\uDE00"
+		assertEquals(filler, normalizeTaskText(emoji))
+		val space = filler + " b"
+		assertEquals(filler, normalizeTaskText(space))
 	}
 }

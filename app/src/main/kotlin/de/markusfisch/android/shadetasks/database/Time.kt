@@ -46,4 +46,6 @@ fun localDate(year: Int, month: Int, day: Int): Long = utcCalendar().run {
 	timeInMillis
 }
 
-private fun utcCalendar() = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
+internal const val UTC = "UTC"
+
+private fun utcCalendar() = Calendar.getInstance(TimeZone.getTimeZone(UTC))

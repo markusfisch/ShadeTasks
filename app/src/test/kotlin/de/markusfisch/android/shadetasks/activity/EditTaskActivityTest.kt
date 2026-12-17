@@ -10,6 +10,7 @@ import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
+import de.markusfisch.android.shadetasks.ORIGINAL
 import de.markusfisch.android.shadetasks.R
 import de.markusfisch.android.shadetasks.app.db
 import de.markusfisch.android.shadetasks.database.Database
@@ -35,7 +36,7 @@ import org.robolectric.shadows.ShadowToast
 class EditTaskActivityTest {
 	@Test
 	fun savingDeletedTaskKeepsDraftAndShowsError() {
-		val id = db.insertTask("Original")
+		val id = db.insertTask(ORIGINAL)
 		val intent = Intent(RuntimeEnvironment.getApplication(), EditTaskActivity::class.java)
 			.putExtra(EditTaskActivity.EXTRA_TASK_ID, id)
 		Robolectric.buildActivity(EditTaskActivity::class.java, intent).setup().use {
@@ -63,7 +64,7 @@ class EditTaskActivityTest {
 
 	@Test
 	fun removeConfirmationSurvivesRecreation() {
-		val id = db.insertTask("Original")
+		val id = db.insertTask(ORIGINAL)
 		val intent = Intent(RuntimeEnvironment.getApplication(), EditTaskActivity::class.java)
 			.putExtra(EditTaskActivity.EXTRA_TASK_ID, id)
 		Robolectric.buildActivity(EditTaskActivity::class.java, intent).setup().use {
@@ -82,7 +83,7 @@ class EditTaskActivityTest {
 
 	@Test
 	fun rejectedRemovalKeepsEditorOpenAndShowsError() {
-		val id = db.insertTask("Original")
+		val id = db.insertTask(ORIGINAL)
 		val intent = Intent(RuntimeEnvironment.getApplication(), EditTaskActivity::class.java)
 			.putExtra(EditTaskActivity.EXTRA_TASK_ID, id)
 		Robolectric.buildActivity(EditTaskActivity::class.java, intent).setup().use {
@@ -110,7 +111,7 @@ class EditTaskActivityTest {
 						activity.getString(R.string.task_remove_failed),
 						error.text.toString()
 					)
-					assertEquals("Original", db.getTask(id)?.text)
+					assertEquals(ORIGINAL, db.getTask(id)?.text)
 				} finally {
 					database.execSQL("DROP TRIGGER reject_delete")
 				}
@@ -159,12 +160,13 @@ class EditTaskActivityTest {
 	}
 
 	private fun assertFailedSaveKeepsDraft(activity: EditTaskActivity) {
+		val draft = "Unsaved draft"
 		val text = activity.findViewById<EditText>(R.id.text)
-		text.setText("Unsaved draft")
+		text.setText(draft)
 		activity.findViewById<Button>(R.id.save).performClick()
 
 		assertFalse(activity.isFinishing)
-		assertEquals("Unsaved draft", text.text.toString())
+		assertEquals(draft, text.text.toString())
 		assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.save_error).visibility)
 	}
 }
