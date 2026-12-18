@@ -43,11 +43,11 @@ class Database(context: Context) {
 				put(TASKS_INTERVAL, recurrence.days)
 				put(TASKS_NEXT, recurrence.next(lastDue(id, today) ?: today, today))
 			}
-		}, WHERE_TASK, arrayOf(id.toString())) > 0
+		}, "$TASKS_ID = ?", arrayOf(id.toString())) > 0
 	}
 
 	fun removeTask(id: Long) {
-		db.delete(TASKS, WHERE_TASK, arrayOf(id.toString()))
+		db.delete(TASKS, "$TASKS_ID = ?", arrayOf(id.toString()))
 	}
 
 	fun getTask(id: Long): Task? = db.rawQuery(
@@ -151,7 +151,7 @@ class Database(context: Context) {
 			}
 			db.update(
 				TASKS, ContentValues().apply { put(TASKS_NEXT, due) },
-				WHERE_TASK, arrayOf(id.toString())
+				"$TASKS_ID = ?", arrayOf(id.toString())
 			)
 		}
 		// An open one-time task isn't bound to a date. It moves along with
@@ -230,7 +230,6 @@ class Database(context: Context) {
 		const val TASKS_ID = BaseColumns._ID
 		const val TASKS_TEXT = "text"
 		const val TASKS_INTERVAL = "interval_days"
-		private const val WHERE_TASK = "$TASKS_ID = ?"
 		// The first due date that has no entry yet.
 		private const val TASKS_NEXT = "next_due"
 
