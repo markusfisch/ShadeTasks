@@ -215,11 +215,13 @@ class Database(context: Context) {
 			db: SQLiteDatabase,
 			oldVersion: Int,
 			newVersion: Int
-		) {
-			throw IllegalStateException(
-				"No migration from schema version $oldVersion to $newVersion"
-			)
-		}
+		) = Unit
+
+		override fun onDowngrade(
+			db: SQLiteDatabase,
+			oldVersion: Int,
+			newVersion: Int
+		) = Unit
 	}
 
 	companion object {
