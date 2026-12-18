@@ -32,10 +32,11 @@ class TaskRefreshTest {
 		val id = db.insertTask(STRETCH, yesterday, Recurrence.DAILY)
 		// Checked in the app, but the notification still shows it.
 		val stale = db.getOpenEntries(yesterday).single { it.taskId == id }
-		db.check(stale.id, yesterday)
+		db.check(stale.taskId, stale.due, yesterday)
 		val intent = Intent(context, ActionReceiver::class.java)
 			.setAction(ActionReceiver.ACTION_DONE)
-			.putExtra(ActionReceiver.EXTRA_ENTRY_ID, stale.id)
+			.putExtra(ActionReceiver.EXTRA_TASK_ID, stale.taskId)
+			.putExtra(ActionReceiver.EXTRA_DUE, stale.due)
 
 		ActionReceiver().onReceive(context, intent)
 
@@ -72,7 +73,8 @@ class TaskRefreshTest {
 		ActionReceiver().onReceive(
 			context, Intent(context, ActionReceiver::class.java)
 				.setAction(ActionReceiver.ACTION_DONE)
-				.putExtra(ActionReceiver.EXTRA_ENTRY_ID, shown.id)
+				.putExtra(ActionReceiver.EXTRA_TASK_ID, shown.taskId)
+				.putExtra(ActionReceiver.EXTRA_DUE, shown.due)
 		)
 
 		assertNotNull(

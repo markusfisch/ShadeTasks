@@ -17,11 +17,14 @@ class ActionReceiver : BroadcastReceiver() {
 	override fun onReceive(context: Context, intent: Intent?) {
 		val changed = when (intent?.action) {
 			ACTION_DONE -> {
-				val id = intent.getLongExtra(EXTRA_ENTRY_ID, 0L)
-				// An old notification can show an entry that isn't the
-				// latest one anymore. It's checked all the same.
-				val entry = db.getOpenEntries().find { it.id == id }
-				val checked = check(context, id)
+				val taskId = intent.getLongExtra(EXTRA_TASK_ID, 0L)
+				val due = intent.getLongExtra(EXTRA_DUE, 0L)
+				// An old notification can show an entry that isn't listed
+				// anymore. It's checked all the same.
+				val entry = db.getOpenEntries().find {
+					it.taskId == taskId && it.due == due
+				}
+				val checked = check(context, taskId, due)
 				if (checked && entry != null) {
 					val pending = goAsync()
 					context.showTaskCompletion(entry) { pending.finish() }
@@ -65,9 +68,9 @@ class ActionReceiver : BroadcastReceiver() {
 		}
 	}
 
-	private fun check(context: Context, entryId: Long): Boolean {
+	private fun check(context: Context, taskId: Long, due: Long): Boolean {
 		val message = try {
-			if (db.check(entryId)) return true
+			if (db.check(taskId, due)) return true
 			R.string.task_list_updated
 		} catch (_: SQLiteException) {
 			R.string.task_save_failed
@@ -86,6 +89,7 @@ class ActionReceiver : BroadcastReceiver() {
 		const val ACTION_DONE = "de.markusfisch.android.shadetasks.DONE"
 		const val ACTION_ADD = "de.markusfisch.android.shadetasks.ADD"
 		const val ACTION_RESTORE = "de.markusfisch.android.shadetasks.RESTORE"
-		const val EXTRA_ENTRY_ID = "entry_id"
+		const val EXTRA_TASK_ID = "entry_task_id"
+		const val EXTRA_DUE = "entry_due"
 	}
 }

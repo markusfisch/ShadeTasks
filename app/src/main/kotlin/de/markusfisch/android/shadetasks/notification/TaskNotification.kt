@@ -244,8 +244,11 @@ private fun Context.actionPendingIntent(
 ): PendingIntent {
 	val intent = Intent(this, ActionReceiver::class.java).setAction(action)
 	if (entry != null) {
-		intent.data = Uri.fromParts("today-entry", entry.id.toString(), null)
-		intent.putExtra(ActionReceiver.EXTRA_ENTRY_ID, entry.id)
+		intent.data = Uri.fromParts(
+			"today-entry", "${entry.taskId}/${entry.due}", null
+		)
+		intent.putExtra(ActionReceiver.EXTRA_TASK_ID, entry.taskId)
+		intent.putExtra(ActionReceiver.EXTRA_DUE, entry.due)
 	}
 	return PendingIntent.getBroadcast(
 		this,

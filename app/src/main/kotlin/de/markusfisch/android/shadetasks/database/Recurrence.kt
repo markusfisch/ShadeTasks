@@ -5,11 +5,7 @@ package de.markusfisch.android.shadetasks.database
 enum class Recurrence(val days: Int) {
 	NONE(0), DAILY(1), WEEKLY(7), EVERY_30_DAYS(30);
 
-	// Returns the first date after the given day that is a whole number of
-	// intervals away from the due date, or null if the task doesn't repeat.
-	fun next(due: Long, day: Long): Long? {
-		if (days == 0) return null
-		val interval = days * DAY
-		return day - Math.floorMod(day - due, interval) + interval
+	companion object {
+		fun of(days: Int): Recurrence = entries.first { it.days == days }
 	}
 }

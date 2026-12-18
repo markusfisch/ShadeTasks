@@ -113,7 +113,8 @@ class MainActivityTest {
 			}
 			val row = list.adapter.getView(position, null, list)
 			// Complete the task elsewhere, so the shown row is stale.
-			db.check(db.getOpenEntries().single { entry -> entry.taskId == id }.id)
+			val entry = db.getOpenEntries().single { entry -> entry.taskId == id }
+			db.check(entry.taskId, entry.due)
 
 			row.findViewById<CheckBox>(R.id.done).performClick()
 
@@ -136,7 +137,7 @@ class MainActivityTest {
 				SQLiteDatabase.OPEN_READWRITE
 			).use { database ->
 				database.execSQL(
-					"""CREATE TRIGGER reject_update BEFORE UPDATE ON ${Database.ENTRIES}
+					"""CREATE TRIGGER reject_insert BEFORE INSERT ON ${Database.COMPLETIONS}
 						BEGIN SELECT RAISE(ABORT, 'rejected'); END"""
 				)
 				try {
@@ -152,12 +153,11 @@ class MainActivityTest {
 					)
 
 					ShadowToast.reset()
+					val entry = db.getOpenEntries().single()
 					val intent = Intent(activity, ActionReceiver::class.java)
 						.setAction(ActionReceiver.ACTION_DONE)
-						.putExtra(
-							ActionReceiver.EXTRA_ENTRY_ID,
-							db.getOpenEntries().single().id
-						)
+						.putExtra(ActionReceiver.EXTRA_TASK_ID, entry.taskId)
+						.putExtra(ActionReceiver.EXTRA_DUE, entry.due)
 					ActionReceiver().onReceive(activity, intent)
 					assertEquals(
 						activity.getString(R.string.task_save_failed),
@@ -166,7 +166,7 @@ class MainActivityTest {
 					assertEquals(id, db.getOpenEntries().single().taskId)
 					assertEquals(0, db.getDoneDates(0L, Long.MAX_VALUE).size)
 				} finally {
-					database.execSQL("DROP TRIGGER reject_update")
+					database.execSQL("DROP TRIGGER reject_insert")
 				}
 			}
 		}

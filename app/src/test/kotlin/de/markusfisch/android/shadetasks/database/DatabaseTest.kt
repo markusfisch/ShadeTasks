@@ -62,15 +62,15 @@ class DatabaseTest {
 			repeat(2) {
 				val entry = db.getEntries(date(day), today).single()
 				assertNull(entry.done)
-				assertTrue(db.check(entry.id, today))
-				assertFalse(db.check(entry.id, today))
+				assertTrue(db.check(entry.taskId, entry.due, today))
+				assertFalse(db.check(entry.taskId, entry.due, today))
 				assertEquals(
 					entry.copy(done = today),
 					db.getEntries(date(day), today).single()
 				)
 				assertEquals(listOf(date(day)), db.getDoneDates(date(1), date(31)))
-				assertTrue(db.uncheck(entry.id))
-				assertFalse(db.uncheck(entry.id))
+				assertTrue(db.uncheck(entry.taskId, entry.due))
+				assertFalse(db.uncheck(entry.taskId, entry.due))
 			}
 			assertEquals(
 				others,
@@ -85,6 +85,8 @@ class DatabaseTest {
 		val db = database()
 		db.insertTask(STRETCH, at(2, 9), Recurrence.WEEKLY)
 		checkLatest(db, at(11, 10))
+		// Today still lists it as checked.
+		assertEquals(at(11, 10), db.getEntries(date(11), at(11, 12)).single().done)
 		assertTrue(db.getOpenEntries(at(15, 12)).isEmpty())
 		assertTrue(db.getEntries(date(15), at(15, 12)).isEmpty())
 		assertEquals(at(11, 10), db.getEntries(date(9), at(15, 12)).single().done)
@@ -93,22 +95,22 @@ class DatabaseTest {
 	}
 
 	@Test
-	fun openOneTimeTaskMovesAlongWithTodayUntilChecked() {
+	fun openOneTimeTaskIsListedTodayUntilChecked() {
 		val db = database()
 		val id = db.insertTask(CALL_BACK, at(2, 9))
-		assertEquals(date(2), db.getOpenEntries(at(2, 12)).single().due)
 		val today = at(5, 12)
-		assertEquals(id, db.getEntries(date(5), today).single().taskId)
-		assertTrue(db.getEntries(date(2), today).isEmpty())
+		val entry = db.getEntries(date(5), today).single()
+		assertEquals(Entry(id, CALL_BACK, date(2)), entry)
+		assertEquals(entry, db.getEntries(date(2), today).single())
+		assertTrue(db.getEntries(date(3), today).isEmpty())
 		assertTrue(db.getEntries(date(6), today).isEmpty())
 
 		checkLatest(db, today)
-		assertTrue(db.getOpenEntries(at(8, 12)).isEmpty())
-		val entry = db.getEntries(date(5), at(8, 12)).single()
-		assertEquals(today, entry.done)
-		assertTrue(db.uncheck(entry.id))
-		assertTrue(db.getEntries(date(5), at(8, 12)).isEmpty())
-		assertEquals(date(8), db.getOpenEntries(at(8, 12)).single().due)
+		assertEquals(today, db.getEntries(date(5), today).single().done)
+		assertTrue(db.getEntries(date(8), at(8, 12)).isEmpty())
+		assertEquals(today, db.getEntries(date(2), at(8, 12)).single().done)
+		assertTrue(db.uncheck(id, date(2)))
+		assertEquals(entry, db.getOpenEntries(at(8, 12)).single())
 	}
 
 	@Test
@@ -118,7 +120,7 @@ class DatabaseTest {
 		val weekly = db.insertTask(STRETCH, at(2, 9), Recurrence.WEEKLY)
 		val once = db.insertTask(CALL_BACK, at(2, 9))
 		val entry = db.getOpenEntries(at(2, 10)).single { it.taskId == weekly }
-		assertTrue(db.check(entry.id, at(2, 10)))
+		assertTrue(db.check(entry.taskId, entry.due, at(2, 10)))
 		assertEquals(
 			listOf(once, daily),
 			db.getOpenEntries(at(8, 12)).map { it.taskId }
@@ -128,7 +130,10 @@ class DatabaseTest {
 			db.getOpenEntries(at(9, 12)).map { it.taskId }
 		)
 		db.removeTask(daily)
-		assertEquals(weekly, db.getEntries(date(2), at(9, 12)).single().taskId)
+		assertEquals(
+			listOf(once, weekly),
+			db.getEntries(date(2), at(9, 12)).map { it.taskId }
+		)
 	}
 
 	@Test
@@ -146,13 +151,6 @@ class DatabaseTest {
 		assertTrue(db.getOpenEntries(at(15, 12)).isEmpty())
 		assertEquals(listOf(date(13)), db.getDoneDates(date(1), date(31)))
 		assertEquals(date(20), db.getOpenEntries(at(20, 12)).single().due)
-	}
-
-	@Test
-	fun newOneTimeTaskIsOpenWhenTheDateGoesBack() {
-		val db = database()
-		val id = db.insertTask(CALL_BACK, at(4, 9))
-		assertEquals(id, db.getOpenEntries(at(3, 20)).single().taskId)
 	}
 
 	@Test
@@ -216,18 +214,15 @@ class DatabaseTest {
 				val id = db.insertTask(STRETCH, at(2, 9), first)
 				history.forEach { day ->
 					db.getOpenEntries(at(day, 10)).singleOrNull()?.let {
-						db.check(it.id, at(day, 10))
+						db.check(it.taskId, it.due, at(day, 10))
 					}
 				}
 				fun days() = (1..12).map { db.getEntries(date(it), now) }
-				fun ids() = days().flatten().map { it.id to it.done }.toSet()
-				val today = days().last().map { it.id to it.done }
-				val before = ids()
+				val before = days()
 
 				for (rule in listOf(second, third)) {
 					assertTrue(case, db.updateTask(id, STRETCH, rule, now))
-					assertEquals(case, today, days().last().map { it.id to it.done })
-					assertEquals(case, before, ids())
+					assertEquals(case, before, days())
 				}
 				assertEquals(
 					case,
@@ -252,8 +247,10 @@ class DatabaseTest {
 		assertEquals(newText, db.getTask(id)?.text)
 	}
 
-	private fun checkLatest(db: Database, now: Long) =
-		assertTrue(db.check(db.getOpenEntries(now).single().id, now))
+	private fun checkLatest(db: Database, now: Long) {
+		val entry = db.getOpenEntries(now).single()
+		assertTrue(db.check(entry.taskId, entry.due, now))
+	}
 
 	private fun database() = Database(RuntimeEnvironment.getApplication())
 

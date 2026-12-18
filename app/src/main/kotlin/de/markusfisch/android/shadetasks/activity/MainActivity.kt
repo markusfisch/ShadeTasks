@@ -170,7 +170,11 @@ class MainActivity : Activity() {
 
 	private fun setDone(entry: Entry, done: Boolean) {
 		val changed = try {
-			if (done) db.check(entry.id) else db.uncheck(entry.id)
+			if (done) {
+				db.check(entry.taskId, entry.due)
+			} else {
+				db.uncheck(entry.taskId, entry.due)
+			}
 		} catch (_: SQLiteException) {
 			null
 		}
