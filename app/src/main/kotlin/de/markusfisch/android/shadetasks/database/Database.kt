@@ -227,6 +227,7 @@ class Database(context: Context) {
 		// A rule applies from its date until the next rule of its task.
 		private const val RULES = "rules"
 		private const val RULES_VALID_FROM = "valid_from"
+
 		// The date the intervals count from.
 		private const val RULES_ANCHOR = "anchor"
 		private const val RULES_INTERVAL = "interval_days"
