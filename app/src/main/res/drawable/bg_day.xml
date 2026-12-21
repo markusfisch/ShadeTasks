@@ -3,7 +3,7 @@
 		<inset android:inset="2dp">
 			<shape android:shape="rectangle">
 				<corners android:radius="8dp"/>
-				<solid android:color="#551c9bbf"/>
+				<solid android:color="@color/day_selected"/>
 			</shape>
 		</inset>
 	</item>
