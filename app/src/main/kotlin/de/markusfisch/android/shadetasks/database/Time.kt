@@ -46,6 +46,20 @@ fun localDate(year: Int, month: Int, day: Int): Long = utcCalendar().run {
 	timeInMillis
 }
 
+// Returns the time at which the given date starts in the local time zone.
+fun dayStart(date: Long): Long {
+	val utc = utcCalendar().apply { timeInMillis = date }
+	return Calendar.getInstance().run {
+		clear()
+		set(
+			utc.get(Calendar.YEAR),
+			utc.get(Calendar.MONTH),
+			utc.get(Calendar.DAY_OF_MONTH)
+		)
+		timeInMillis
+	}
+}
+
 internal const val UTC = "UTC"
 
 private fun utcCalendar() = Calendar.getInstance(TimeZone.getTimeZone(UTC))

@@ -7,8 +7,8 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.provider.BaseColumns
 
-// Which dates a task is due on follows from its rules. Only the rules and
-// the completions are stored.
+// A task is open from the day it's due until it's checked. When it's due
+// follows from its rules. Only the rules and the completions are stored.
 class Database(context: Context) {
 	private val db: SQLiteDatabase = OpenHelper(context).writableDatabase
 
@@ -80,22 +80,22 @@ class Database(context: Context) {
 		arrayOf(id.toString())
 	).use { if (it.moveToFirst()) it.toTask() else null }
 
-	// Returns false if the task is gone or the date was already checked.
+	// Returns false if the task is gone or the due date was already checked.
 	fun check(
 		taskId: Long,
 		due: Long,
-		now: Long = System.currentTimeMillis()
+		done: Long = System.currentTimeMillis()
 	): Boolean = db.inTransaction {
 		getTask(taskId) != null && insertWithOnConflict(
 			COMPLETIONS, null, ContentValues().apply {
 				put(FK_TASK, taskId)
 				put(COMPLETIONS_DUE, due)
-				put(COMPLETIONS_DONE, now)
+				put(COMPLETIONS_DONE, done)
 			}, SQLiteDatabase.CONFLICT_IGNORE
 		) > 0L
 	}
 
-	// Returns false if the date wasn't checked.
+	// Returns false if the due date wasn't checked.
 	fun uncheck(taskId: Long, due: Long): Boolean = db.delete(
 		COMPLETIONS, "$FK_TASK = ? AND $COMPLETIONS_DUE = ?",
 		arrayOf(taskId.toString(), due.toString())
@@ -104,27 +104,24 @@ class Database(context: Context) {
 	fun getOpenEntries(now: Long = System.currentTimeMillis()): List<Entry> =
 		getEntries(localDate(now), now).filter { it.done == null }
 
-	// Returns every task that is due on the given date. Today lists every
-	// task once with its latest due date, as long as that is open, today
-	// or was checked today. So missed dates show up until the task is due
-	// again.
+	// Returns the tasks that are still open and were open on the given day
+	// already, and those that were done on that day. An open task is listed
+	// with its latest due date, so missed dates don't pile up. Future days
+	// list the tasks that will be due.
 	fun getEntries(
 		day: Long,
 		now: Long = System.currentTimeMillis()
 	): List<Entry> {
 		val today = localDate(now)
-		return getSchedules().mapNotNull { (id, text, schedule) ->
-			val due = if (day == today) {
+		val open = getSchedules().mapNotNull { (id, text, schedule) ->
+			val due = if (day <= today) {
 				schedule.lastDue(day)
 			} else {
 				day.takeIf { schedule.isDue(it) }
-			} ?: return@mapNotNull null
-			val done = getDone(id, due)
-			Entry(id, text, due, done).takeIf {
-				day != today || due == today || done == null ||
-						localDate(done) == today
 			}
-		}.sortedWith(compareBy(nullsFirst<Long>(), Entry::done))
+			due?.takeUnless { isChecked(id, it) }?.let { Entry(id, text, it) }
+		}
+		return open + getDoneEntries(day)
 	}
 
 	// Ordered by task, newest first.
@@ -149,21 +146,37 @@ class Database(context: Context) {
 			Triple(id, rows.first().second, Schedule(rows.map { it.third }))
 		}
 
-	private fun getDone(taskId: Long, due: Long): Long? = db.rawQuery(
-		"""SELECT $COMPLETIONS_DONE FROM $COMPLETIONS
+	private fun isChecked(taskId: Long, due: Long): Boolean = db.rawQuery(
+		"""SELECT 1 FROM $COMPLETIONS
 			WHERE $FK_TASK = ? AND $COMPLETIONS_DUE = ?""",
 		arrayOf(taskId.toString(), due.toString())
-	).use { if (it.moveToFirst()) it.getLong(0) else null }
+	).use { it.moveToFirst() }
 
-	// Returns the due dates in the given range that were checked.
+	private fun getDoneEntries(day: Long): List<Entry> = db.rawQuery(
+		"""SELECT t.$TASKS_ID, t.$TASKS_TEXT,
+				c.$COMPLETIONS_DUE, c.$COMPLETIONS_DONE
+			FROM $COMPLETIONS c JOIN $TASKS t ON t.$TASKS_ID = c.$FK_TASK
+			WHERE c.$COMPLETIONS_DONE >= ? AND c.$COMPLETIONS_DONE < ?
+			ORDER BY c.$COMPLETIONS_DONE, t.$TASKS_ID DESC""",
+		arrayOf(dayStart(day).toString(), dayStart(day + DAY).toString())
+	).use {
+		buildList {
+			while (it.moveToNext()) add(
+				Entry(it.getLong(0), it.getString(1), it.getLong(2), it.getLong(3))
+			)
+		}
+	}
+
+	// Returns the local dates on which tasks were done in the given range
+	// of time.
 	fun getDoneDates(from: Long, to: Long): List<Long> = db.rawQuery(
-		"""SELECT DISTINCT $COMPLETIONS_DUE FROM $COMPLETIONS
-			WHERE $COMPLETIONS_DUE >= ? AND $COMPLETIONS_DUE < ?""",
+		"""SELECT $COMPLETIONS_DONE FROM $COMPLETIONS
+			WHERE $COMPLETIONS_DONE >= ? AND $COMPLETIONS_DONE < ?""",
 		arrayOf(from.toString(), to.toString())
 	).use {
 		buildList {
-			while (it.moveToNext()) add(it.getLong(0))
-		}
+			while (it.moveToNext()) add(localDate(it.getLong(0)))
+		}.distinct()
 	}
 
 	private class OpenHelper(context: Context) :
@@ -232,7 +245,7 @@ class Database(context: Context) {
 		private const val RULES_ANCHOR = "anchor"
 		private const val RULES_INTERVAL = "interval_days"
 
-		// The due dates that were checked, and when.
+		// The due dates that were checked, and when the task was done.
 		const val COMPLETIONS = "completions"
 		private const val COMPLETIONS_DUE = "due"
 		private const val COMPLETIONS_DONE = "done"

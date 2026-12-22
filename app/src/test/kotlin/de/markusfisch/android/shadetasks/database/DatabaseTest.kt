@@ -34,15 +34,16 @@ class DatabaseTest {
 	}
 
 	@Test
-	fun recurringTaskIsListedOnEveryDateItWasDue() {
+	fun missedRecurringTaskIsListedFromItsFirstDueDate() {
 		val db = database()
 		db.insertTask(STRETCH, at(2, 9), Recurrence.WEEKLY)
 		val today = at(20, 12)
 		assertEquals(
-			listOf(2, 9, 16),
-			(1..19).filter { db.getEntries(date(it), today).isNotEmpty() }
+			(2..20).toList(),
+			(1..20).filter { db.getEntries(date(it), today).isNotEmpty() }
 		)
-		// Missed dates don't pile up. Today has the latest one only.
+		// Missed dates don't pile up. Every day has the latest one only.
+		assertEquals(date(9), db.getEntries(date(15), today).single().due)
 		assertEquals(date(16), db.getEntries(date(20), today).single().due)
 		assertEquals(date(16), db.getOpenEntries(today).single().due)
 		assertEquals(
@@ -62,10 +63,10 @@ class DatabaseTest {
 			repeat(2) {
 				val entry = db.getEntries(date(day), today).single()
 				assertNull(entry.done)
-				assertTrue(db.check(entry.taskId, entry.due, today))
-				assertFalse(db.check(entry.taskId, entry.due, today))
+				assertTrue(db.check(entry.taskId, entry.due, at(day, 12)))
+				assertFalse(db.check(entry.taskId, entry.due, at(day, 12)))
 				assertEquals(
-					entry.copy(done = today),
+					entry.copy(done = at(day, 12)),
 					db.getEntries(date(day), today).single()
 				)
 				assertEquals(listOf(date(day)), db.getDoneDates(date(1), date(31)))
@@ -81,36 +82,46 @@ class DatabaseTest {
 	}
 
 	@Test
-	fun lateCheckStaysOnTheDueDateAndKeepsTheWeekday() {
+	fun lateCheckIsListedOnItsDayAndKeepsTheWeekday() {
 		val db = database()
 		db.insertTask(STRETCH, at(2, 9), Recurrence.WEEKLY)
 		checkLatest(db, at(11, 10))
-		// Today still lists it as checked.
 		assertEquals(at(11, 10), db.getEntries(date(11), at(11, 12)).single().done)
 		assertTrue(db.getOpenEntries(at(15, 12)).isEmpty())
 		assertTrue(db.getEntries(date(15), at(15, 12)).isEmpty())
-		assertEquals(at(11, 10), db.getEntries(date(9), at(15, 12)).single().done)
+		assertTrue(db.getEntries(date(9), at(15, 12)).isEmpty())
+		assertEquals(at(11, 10), db.getEntries(date(11), at(15, 12)).single().done)
+		assertEquals(listOf(date(11)), db.getDoneDates(date(1), date(31)))
 		assertNull(db.getEntries(date(2), at(15, 12)).single().done)
 		assertEquals(date(16), db.getOpenEntries(at(16, 12)).single().due)
 	}
 
 	@Test
-	fun openOneTimeTaskIsListedTodayUntilChecked() {
+	fun openOneTimeTaskIsListedOnEveryDayUntilToday() {
 		val db = database()
 		val id = db.insertTask(CALL_BACK, at(2, 9))
-		val today = at(5, 12)
-		val entry = db.getEntries(date(5), today).single()
-		assertEquals(Entry(id, CALL_BACK, date(2)), entry)
-		assertEquals(entry, db.getEntries(date(2), today).single())
-		assertTrue(db.getEntries(date(3), today).isEmpty())
-		assertTrue(db.getEntries(date(6), today).isEmpty())
+		val today = at(8, 12)
+		fun listed() = (1..31).filter {
+			db.getEntries(date(it), today).isNotEmpty()
+		}
+		val entry = Entry(id, CALL_BACK, date(2))
+		assertEquals((2..8).toList(), listed())
+		for (day in 2..8) {
+			assertEquals(entry, db.getEntries(date(day), today).single())
+		}
 
-		checkLatest(db, today)
-		assertEquals(today, db.getEntries(date(5), today).single().done)
-		assertTrue(db.getEntries(date(8), at(8, 12)).isEmpty())
-		assertEquals(today, db.getEntries(date(2), at(8, 12)).single().done)
-		assertTrue(db.uncheck(id, date(2)))
-		assertEquals(entry, db.getOpenEntries(at(8, 12)).single())
+		// Add the completion on a day in between.
+		assertTrue(db.check(id, entry.due, at(5, 12)))
+		assertEquals(listOf(5), listed())
+		assertEquals(
+			entry.copy(done = at(5, 12)),
+			db.getEntries(date(5), today).single()
+		)
+		assertEquals(listOf(date(5)), db.getDoneDates(date(1), date(31)))
+		assertTrue(db.getOpenEntries(today).isEmpty())
+
+		assertTrue(db.uncheck(id, entry.due))
+		assertEquals((2..8).toList(), listed())
 	}
 
 	@Test
@@ -149,7 +160,6 @@ class DatabaseTest {
 		assertTrue(db.getOpenEntries(at(15, 12)).isEmpty())
 		TimeZone.setDefault(TimeZone.getTimeZone("Europe/London"))
 		assertTrue(db.getOpenEntries(at(15, 12)).isEmpty())
-		assertEquals(listOf(date(13)), db.getDoneDates(date(1), date(31)))
 		assertEquals(date(20), db.getOpenEntries(at(20, 12)).single().due)
 	}
 

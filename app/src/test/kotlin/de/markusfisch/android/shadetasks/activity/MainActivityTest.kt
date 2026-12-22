@@ -3,6 +3,7 @@ package de.markusfisch.android.shadetasks.activity
 import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import android.os.Bundle
+import android.view.View
 import android.widget.CheckBox
 import android.widget.ListView
 import android.widget.TextView
@@ -23,10 +24,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowToast
-import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
-import java.util.Locale
 import java.util.TimeZone
 
 @RunWith(RobolectricTestRunner::class)
@@ -63,16 +61,16 @@ class MainActivityTest {
 	}
 
 	@Test
-	fun missedEntryCanBeCheckedAndUncheckedOnItsDay() {
-		val due = Calendar.getInstance().apply { add(Calendar.DATE, -9) }
+	fun missedTaskCanBeCheckedAndUncheckedOnAPastDay() {
+		val created = Calendar.getInstance().apply { add(Calendar.DATE, -9) }
+		val past = Calendar.getInstance().apply { add(Calendar.DATE, -4) }
 		val selected = listOf(
-			due.get(Calendar.YEAR),
-			due.get(Calendar.MONTH),
-			due.get(Calendar.DAY_OF_MONTH)
+			past.get(Calendar.YEAR),
+			past.get(Calendar.MONTH),
+			past.get(Calendar.DAY_OF_MONTH)
 		)
-		val today = SimpleDateFormat("MMM d", Locale.US).format(Date())
 
-		val id = db.insertTask(STRETCH, due.timeInMillis, Recurrence.WEEKLY)
+		val id = db.insertTask(STRETCH, created.timeInMillis)
 		taskId = id
 		val saved = Bundle().apply {
 			putInt(MainActivity.STATE_YEAR, selected[0])
@@ -87,16 +85,17 @@ class MainActivityTest {
 				val row = list.adapter.getView(list.count - 1, null, list)
 				val checkBox = row.findViewById<CheckBox>(R.id.done)
 				assertEquals(checked, checkBox.isChecked)
-				// It was checked on another day, so the row says when.
-				val time = row.findViewById<TextView>(R.id.time).text
-				assertEquals(checked, time.contains(today))
+				assertEquals(
+					if (checked) View.VISIBLE else View.GONE,
+					row.findViewById<TextView>(R.id.time).visibility
+				)
 				checkBox.performClick()
 			}
 			val state = Bundle()
 			it.saveInstanceState(state)
 			assertEquals(selected, selection(state))
 			assertEquals(
-				listOf(localDate(due.timeInMillis)),
+				listOf(localDate(past.timeInMillis)),
 				db.getDoneDates(0L, Long.MAX_VALUE)
 			)
 		}

@@ -142,7 +142,7 @@ class MainActivity : Activity() {
 
 	private fun updateCalendar() {
 		val today = Calendar.getInstance()
-		if (localDate(year, month, day) == lastToday) {
+		if (selectedDate() == lastToday) {
 			year = today.get(Calendar.YEAR)
 			month = today.get(Calendar.MONTH)
 			day = today.get(Calendar.DAY_OF_MONTH)
@@ -157,7 +157,7 @@ class MainActivity : Activity() {
 			year,
 			month,
 			day,
-			db.getDoneDates(firstDay, localDate(year, month + 1, 1))
+			db.getDoneDates(monthStart(year, month), monthStart(year, month + 1))
 				.map { ((it - firstDay) / DAY).toInt() + 1 }
 				.toSet()
 		)
@@ -165,13 +165,21 @@ class MainActivity : Activity() {
 	}
 
 	private fun updateTaskList() {
-		adapter.setEntries(db.getEntries(localDate(year, month, day)))
+		adapter.setEntries(db.getEntries(selectedDate()))
+	}
+
+	private fun selectedDate() = localDate(year, month, day)
+
+	// A task is done on the day it's checked on in the calendar.
+	private fun selectedDayNow() = Calendar.getInstance().run {
+		set(year, month, day)
+		timeInMillis
 	}
 
 	private fun setDone(entry: Entry, done: Boolean) {
 		val changed = try {
 			if (done) {
-				db.check(entry.taskId, entry.due)
+				db.check(entry.taskId, entry.due, selectedDayNow())
 			} else {
 				db.uncheck(entry.taskId, entry.due)
 			}
@@ -221,16 +229,8 @@ class MainActivity : Activity() {
 		startActivity(intent)
 	}
 
-	// An entry is listed on the date it was due. Say so if it was checked on
-	// another one.
-	private fun formatDone(done: Long, due: Long): String =
-		DateUtils.formatDateTime(
-			this,
-			done,
-			DateUtils.FORMAT_SHOW_TIME or if (localDate(done) != due) {
-				DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH
-			} else 0
-		)
+	private fun formatDone(done: Long): String =
+		DateUtils.formatDateTime(this, done, DateUtils.FORMAT_SHOW_TIME)
 
 	private inner class TaskAdapter : BaseAdapter() {
 		private var entries: List<Entry> = emptyList()
@@ -278,7 +278,7 @@ class MainActivity : Activity() {
 			val status = if (planned) {
 				getString(R.string.planned)
 			} else {
-				entry.done?.let { formatDone(it, entry.due) }
+				entry.done?.let { formatDone(it) }
 			}
 			timeView.text = status
 			timeView.visibility = if (status == null) {

@@ -78,7 +78,8 @@ class TaskRefreshTest {
 		)
 
 		assertNotNull(
-			db.getEntries(localDate(yesterday)).single { it.taskId == id }.done
+			db.getEntries(localDate(System.currentTimeMillis()))
+				.single { it.taskId == id && it.due == shown.due }.done
 		)
 		assertEquals(
 			localDate(System.currentTimeMillis()),
