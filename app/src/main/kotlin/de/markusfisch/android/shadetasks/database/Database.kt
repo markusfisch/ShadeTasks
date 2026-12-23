@@ -46,10 +46,19 @@ class Database(context: Context) {
 			RULES, "$FK_TASK = ? AND $RULES_VALID_FROM > ?",
 			arrayOf(id.toString(), today.toString())
 		)
-		if (getTask(id)?.recurrence != recurrence) {
+		if (!hasRule(id)) {
+			// The date went back to before the task was added, for example
+			// in another time zone. Without a rule the task would be lost.
+			db.insertRule(id, today, today, recurrence)
+		} else if (getTask(id)?.recurrence != recurrence) {
 			db.insertRule(id, today + DAY, today, recurrence)
 		}
 	}
+
+	private fun hasRule(taskId: Long): Boolean = db.rawQuery(
+		"SELECT 1 FROM $RULES WHERE $FK_TASK = ? LIMIT 1",
+		arrayOf(taskId.toString())
+	).use { it.moveToFirst() }
 
 	private fun SQLiteDatabase.insertRule(
 		taskId: Long,

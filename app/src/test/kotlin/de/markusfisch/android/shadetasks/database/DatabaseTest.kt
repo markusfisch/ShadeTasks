@@ -207,6 +207,22 @@ class DatabaseTest {
 		assertEquals(date(6), db.getOpenEntries(at(6, 12)).single().due)
 	}
 
+	@Test
+	fun changingTheRuleKeepsTheTaskWhenTheDateWentBack() {
+		val db = database()
+		val now = at(9, 16)
+		for (recurrence in Recurrence.entries) {
+			val id = db.insertTask(STRETCH, at(10, 9), Recurrence.DAILY)
+			assertTrue(db.updateTask(id, STRETCH, recurrence, now))
+			assertEquals(recurrence, db.getTask(id)?.recurrence)
+			assertEquals(
+				listOf(Entry(id, STRETCH, date(9))),
+				db.getOpenEntries(now)
+			)
+			db.removeTask(id)
+		}
+	}
+
 	// Runs every sequence of two rule changes on a task with different
 	// entries checked. None of them may change today or the past.
 	@Test
