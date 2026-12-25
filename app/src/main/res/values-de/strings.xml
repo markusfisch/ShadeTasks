@@ -29,6 +29,8 @@
 	<string name="task_remove_failed">Die Aufgabe konnte nicht entfernt werden.</string>
 	<string name="remove">Entfernen</string>
 	<string name="remove_task_confirm">Diese Aufgabe und alle ihre Erledigungen entfernen?</string>
+	<string name="end_task">Beenden</string>
+	<string name="remove_or_end_task_confirm">Diese Aufgabe und alle ihre Erledigungen entfernen? Oder sie nur beenden und die Erledigungen behalten?</string>
 	<string name="previous_month">Vorheriger Monat</string>
 	<string name="next_month">Nächster Monat</string>
 	<string name="day_with_completions">%1$s, Aufgaben erledigt</string>

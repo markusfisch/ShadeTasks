@@ -114,13 +114,35 @@ class EditTaskActivity : Activity() {
 		)
 	}
 
-	// Removing a task also deletes its history, so confirm first.
+	// Removing a task also deletes its history, so confirm first. Offer to
+	// end a repeating task instead, which keeps the history.
 	private fun askToRemove() {
 		removeDialog = AlertDialog.Builder(this)
-			.setMessage(R.string.remove_task_confirm)
 			.setPositiveButton(R.string.remove) { _, _ -> remove() }
 			.setNegativeButton(android.R.string.cancel, null)
+			.apply {
+				if (initialRecurrence == Recurrence.NONE) {
+					setMessage(R.string.remove_task_confirm)
+				} else {
+					setMessage(R.string.remove_or_end_task_confirm)
+					setNeutralButton(R.string.end_task) { _, _ -> end() }
+				}
+			}
 			.show()
+	}
+
+	private fun end() {
+		val ended = try {
+			db.endTask(taskId)
+		} catch (_: SQLiteException) {
+			false
+		}
+		if (!ended) {
+			showError(R.string.task_save_failed)
+			return
+		}
+		notifyTaskChange()
+		finish()
 	}
 
 	private fun remove() {

@@ -55,6 +55,36 @@ class Database(context: Context) {
 		}
 	}
 
+	// Stops a task from being due without touching its completions. An open
+	// entry is closed today. If there's none, the task ends tomorrow, so an
+	// entry that was checked today can still be reopened.
+	// Returns false if the task is gone.
+	fun endTask(
+		id: Long,
+		now: Long = System.currentTimeMillis()
+	): Boolean = db.inTransaction {
+		getTask(id) ?: return@inTransaction false
+		val today = localDate(now)
+		val isOpen = getOpenEntries(now).any { it.taskId == id }
+		val end = if (isOpen) today else today + DAY
+		delete(
+			RULES, "$FK_TASK = ? AND $RULES_VALID_FROM >= ?",
+			arrayOf(id.toString(), end.toString())
+		)
+		if (hasRule(id) || hasCompletion(id)) {
+			insertRule(id, end, end, Recurrence.NONE, ends = true)
+		} else {
+			// Nothing is left that could ever be listed.
+			removeTask(id)
+		}
+		true
+	}
+
+	private fun hasCompletion(taskId: Long): Boolean = db.rawQuery(
+		"SELECT 1 FROM $COMPLETIONS WHERE $FK_TASK = ? LIMIT 1",
+		arrayOf(taskId.toString())
+	).use { it.moveToFirst() }
+
 	private fun hasRule(taskId: Long): Boolean = db.rawQuery(
 		"SELECT 1 FROM $RULES WHERE $FK_TASK = ? LIMIT 1",
 		arrayOf(taskId.toString())
@@ -64,13 +94,15 @@ class Database(context: Context) {
 		taskId: Long,
 		validFrom: Long,
 		anchor: Long,
-		recurrence: Recurrence
+		recurrence: Recurrence,
+		ends: Boolean = false
 	) {
 		insertOrThrow(RULES, null, ContentValues().apply {
 			put(FK_TASK, taskId)
 			put(RULES_VALID_FROM, validFrom)
 			put(RULES_ANCHOR, anchor)
 			put(RULES_INTERVAL, recurrence.days)
+			put(RULES_ENDS, ends)
 		})
 	}
 
@@ -137,7 +169,8 @@ class Database(context: Context) {
 	private fun getSchedules(): List<Triple<Long, String, Schedule>> =
 		db.rawQuery(
 			"""SELECT t.$TASKS_ID, t.$TASKS_TEXT,
-					r.$RULES_VALID_FROM, r.$RULES_ANCHOR, r.$RULES_INTERVAL
+					r.$RULES_VALID_FROM, r.$RULES_ANCHOR, r.$RULES_INTERVAL,
+					r.$RULES_ENDS
 				FROM $TASKS t JOIN $RULES r ON r.$FK_TASK = t.$TASKS_ID
 				ORDER BY t.$TASKS_ID DESC, r.$RULES_VALID_FROM""",
 			null
@@ -147,7 +180,12 @@ class Database(context: Context) {
 					Triple(
 						it.getLong(0),
 						it.getString(1),
-						Rule(it.getLong(2), it.getLong(3), Recurrence.of(it.getInt(4)))
+						Rule(
+							it.getLong(2),
+							it.getLong(3),
+							Recurrence.of(it.getInt(4)),
+							it.getInt(5) != 0
+						)
 					)
 				)
 			}
@@ -210,6 +248,7 @@ class Database(context: Context) {
 					$RULES_ANCHOR DATE NOT NULL,
 					$RULES_INTERVAL INTEGER NOT NULL
 						CHECK ($RULES_INTERVAL IN (0, 1, 7, 30)),
+					$RULES_ENDS_COLUMN,
 					PRIMARY KEY ($FK_TASK, $RULES_VALID_FROM))"""
 			)
 			db.execSQL(
@@ -228,7 +267,11 @@ class Database(context: Context) {
 			db: SQLiteDatabase,
 			oldVersion: Int,
 			newVersion: Int
-		) = Unit
+		) {
+			if (oldVersion == SCHEMA_VERSION_WITHOUT_ENDS) {
+				db.execSQL("ALTER TABLE $RULES ADD COLUMN $RULES_ENDS_COLUMN")
+			}
+		}
 
 		override fun onDowngrade(
 			db: SQLiteDatabase,
@@ -238,7 +281,8 @@ class Database(context: Context) {
 	}
 
 	companion object {
-		private const val SCHEMA_VERSION = 3
+		private const val SCHEMA_VERSION = 4
+		private const val SCHEMA_VERSION_WITHOUT_ENDS = 3
 
 		const val FILE_NAME = "tasks.db"
 		const val TASKS = "tasks"
@@ -253,6 +297,11 @@ class Database(context: Context) {
 		// The date the intervals count from.
 		private const val RULES_ANCHOR = "anchor"
 		private const val RULES_INTERVAL = "interval_days"
+
+		// Not 0 if the task ends with this rule.
+		private const val RULES_ENDS = "ends"
+		private const val RULES_ENDS_COLUMN =
+			"$RULES_ENDS INTEGER NOT NULL DEFAULT 0"
 
 		// The due dates that were checked, and when the task was done.
 		const val COMPLETIONS = "completions"

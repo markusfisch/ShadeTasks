@@ -29,6 +29,8 @@
 	<string name="task_remove_failed">Could not remove this task.</string>
 	<string name="remove">Remove</string>
 	<string name="remove_task_confirm">Remove this task and all of its completions?</string>
+	<string name="end_task">End</string>
+	<string name="remove_or_end_task_confirm">Remove this task and all of its completions? Or just end it and keep the completions?</string>
 	<string name="previous_month">Previous month</string>
 	<string name="next_month">Next month</string>
 	<string name="day_with_completions">%1$s, tasks done</string>

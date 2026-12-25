@@ -13,6 +13,7 @@ import android.widget.TextView
 import de.markusfisch.android.shadetasks.ORIGINAL
 import de.markusfisch.android.shadetasks.R
 import de.markusfisch.android.shadetasks.app.db
+import de.markusfisch.android.shadetasks.database.DAY
 import de.markusfisch.android.shadetasks.database.Database
 import de.markusfisch.android.shadetasks.database.Recurrence
 import de.markusfisch.android.shadetasks.notification.KEY_TASK_TEXT
@@ -78,6 +79,43 @@ class EditTaskActivityTest {
 			assertFalse(before.isShowing)
 			assertNotSame(before, after)
 			assertTrue(after.isShowing)
+		}
+	}
+
+	@Test
+	fun repeatingTaskCanBeEndedInsteadOfRemoved() {
+		val id = db.insertTask(
+			ORIGINAL,
+			System.currentTimeMillis() - 2 * DAY,
+			Recurrence.DAILY
+		)
+		val intent = Intent(RuntimeEnvironment.getApplication(), EditTaskActivity::class.java)
+			.putExtra(EditTaskActivity.EXTRA_TASK_ID, id)
+		Robolectric.buildActivity(EditTaskActivity::class.java, intent).setup().use {
+			val activity = it.get()
+			activity.findViewById<Button>(R.id.remove).performClick()
+			ShadowAlertDialog.getLatestAlertDialog()
+				.getButton(AlertDialog.BUTTON_NEUTRAL).performClick()
+			shadowOf(Looper.getMainLooper()).idle()
+
+			assertTrue(activity.isFinishing)
+			assertEquals(Recurrence.NONE, db.getTask(id)?.recurrence)
+			assertTrue(db.getOpenEntries().none { entry -> entry.taskId == id })
+		}
+	}
+
+	@Test
+	fun oneTimeTaskCanOnlyBeRemoved() {
+		val id = db.insertTask(ORIGINAL)
+		val intent = Intent(RuntimeEnvironment.getApplication(), EditTaskActivity::class.java)
+			.putExtra(EditTaskActivity.EXTRA_TASK_ID, id)
+		Robolectric.buildActivity(EditTaskActivity::class.java, intent).setup().use {
+			it.get().findViewById<Button>(R.id.remove).performClick()
+			assertEquals(
+				View.GONE,
+				ShadowAlertDialog.getLatestAlertDialog()
+					.getButton(AlertDialog.BUTTON_NEUTRAL).visibility
+			)
 		}
 	}
 

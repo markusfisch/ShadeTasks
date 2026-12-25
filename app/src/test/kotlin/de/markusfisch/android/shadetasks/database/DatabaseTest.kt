@@ -1,5 +1,6 @@
 package de.markusfisch.android.shadetasks.database
 
+import android.database.sqlite.SQLiteDatabase
 import de.markusfisch.android.shadetasks.CALL_BACK
 import de.markusfisch.android.shadetasks.STRETCH
 import org.junit.After
@@ -271,6 +272,105 @@ class DatabaseTest {
 		assertTrue(db.updateTask(id, newText, null))
 		assertEquals(Recurrence.WEEKLY, db.getTask(id)?.recurrence)
 		assertEquals(newText, db.getTask(id)?.text)
+	}
+
+	@Test
+	fun endingATaskClosesTheOpenEntryAndKeepsThePast() {
+		val now = at(12, 12)
+		for (recurrence in Recurrence.entries.filter { it != Recurrence.NONE }) {
+			val case = recurrence.toString()
+			val db = database()
+			val id = db.insertTask(STRETCH, at(2, 9), recurrence)
+			checkLatest(db, at(2, 10))
+			// Repeats daily from the 6th on, but is never done again.
+			assertTrue(db.updateTask(id, STRETCH, Recurrence.DAILY, at(5, 9)))
+			fun past() = (1..11).map { db.getEntries(date(it), now) }
+			val before = past()
+
+			assertTrue(case, db.endTask(id, now))
+			assertEquals(case, before, past())
+			assertTrue(case, db.getOpenEntries(now).isEmpty())
+			assertTrue(case, (12..31).all {
+				db.getEntries(date(it), now).isEmpty() &&
+						db.getOpenEntries(at(it, 12)).isEmpty()
+			})
+			assertEquals(case, listOf(date(2)), db.getDoneDates(date(1), date(31)))
+			assertEquals(case, Recurrence.NONE, db.getTask(id)?.recurrence)
+			db.removeTask(id)
+		}
+	}
+
+	@Test
+	fun entryDoneTodayCanBeReopenedAfterEnding() {
+		val db = database()
+		val id = db.insertTask(STRETCH, at(2, 9), Recurrence.DAILY)
+		val now = at(5, 12)
+		checkLatest(db, now)
+		assertTrue(db.endTask(id, now))
+		assertEquals(now, db.getEntries(date(5), now).single().done)
+		assertTrue(db.uncheck(id, date(5)))
+		assertEquals(date(5), db.getOpenEntries(now).single().due)
+		assertTrue(db.getOpenEntries(at(6, 12)).isEmpty())
+	}
+
+	@Test
+	fun endedTaskCanRepeatAgain() {
+		val db = database()
+		val id = db.insertTask(STRETCH, at(2, 9), Recurrence.DAILY)
+		assertTrue(db.endTask(id, at(5, 12)))
+		assertTrue(db.updateTask(id, STRETCH, Recurrence.DAILY, at(8, 9)))
+		assertTrue(db.getOpenEntries(at(8, 12)).isEmpty())
+		assertEquals(date(9), db.getOpenEntries(at(9, 12)).single().due)
+	}
+
+	@Test
+	fun endingATaskWithoutAnyHistoryRemovesIt() {
+		val db = database()
+		val id = db.insertTask(STRETCH, at(2, 9), Recurrence.DAILY)
+		assertTrue(db.endTask(id, at(2, 10)))
+		assertNull(db.getTask(id))
+		assertFalse(db.endTask(id, at(2, 10)))
+	}
+
+	@Test
+	fun upgradeKeepsTasksAndCompletions() {
+		val context = RuntimeEnvironment.getApplication()
+		val file = context.getDatabasePath(Database.FILE_NAME)
+		file.parentFile?.mkdirs()
+		SQLiteDatabase.openOrCreateDatabase(file, null).use {
+			it.execSQL(
+				"""CREATE TABLE tasks (
+					_id INTEGER PRIMARY KEY AUTOINCREMENT,
+					text TEXT NOT NULL)"""
+			)
+			it.execSQL(
+				"""CREATE TABLE rules (
+					fk_task INTEGER NOT NULL REFERENCES tasks(_id) ON DELETE CASCADE,
+					valid_from DATE NOT NULL,
+					anchor DATE NOT NULL,
+					interval_days INTEGER NOT NULL
+						CHECK (interval_days IN (0, 1, 7, 30)),
+					PRIMARY KEY (fk_task, valid_from))"""
+			)
+			it.execSQL(
+				"""CREATE TABLE completions (
+					fk_task INTEGER NOT NULL REFERENCES tasks(_id) ON DELETE CASCADE,
+					due DATE NOT NULL,
+					done TIMESTAMP NOT NULL,
+					PRIMARY KEY (fk_task, due))"""
+			)
+			it.execSQL("INSERT INTO tasks VALUES (1, '$STRETCH')")
+			it.execSQL("INSERT INTO rules VALUES (1, ${date(2)}, ${date(2)}, 1)")
+			it.execSQL("INSERT INTO completions VALUES (1, ${date(2)}, ${at(2, 9)})")
+			it.version = 3
+		}
+
+		val db = database()
+		val now = at(3, 12)
+		assertEquals(at(2, 9), db.getEntries(date(2), now).single().done)
+		assertEquals(date(3), db.getOpenEntries(now).single().due)
+		assertTrue(db.endTask(1, now))
+		assertTrue(db.getOpenEntries(now).isEmpty())
 	}
 
 	private fun checkLatest(db: Database, now: Long) {
