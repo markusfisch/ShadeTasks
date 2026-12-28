@@ -154,13 +154,14 @@ class Database(context: Context) {
 		now: Long = System.currentTimeMillis()
 	): List<Entry> {
 		val today = localDate(now)
+		val checked = getCheckedDueDates()
 		val open = getSchedules().mapNotNull { (id, text, schedule) ->
 			val due = if (day <= today) {
 				schedule.lastDue(day)
 			} else {
 				day.takeIf { schedule.isDue(it) }
 			}
-			due?.takeUnless { isChecked(id, it) }?.let { Entry(id, text, it) }
+			due?.takeUnless { id to it in checked }?.let { Entry(id, text, it) }
 		}
 		return open + getDoneEntries(day)
 	}
@@ -193,11 +194,15 @@ class Database(context: Context) {
 			Triple(id, rows.first().second, Schedule(rows.map { it.third }))
 		}
 
-	private fun isChecked(taskId: Long, due: Long): Boolean = db.rawQuery(
-		"""SELECT 1 FROM $COMPLETIONS
-			WHERE $FK_TASK = ? AND $COMPLETIONS_DUE = ?""",
-		arrayOf(taskId.toString(), due.toString())
-	).use { it.moveToFirst() }
+	// Returns pairs of task ID and due date.
+	private fun getCheckedDueDates(): Set<Pair<Long, Long>> = db.rawQuery(
+		"SELECT $FK_TASK, $COMPLETIONS_DUE FROM $COMPLETIONS",
+		null
+	).use {
+		buildSet {
+			while (it.moveToNext()) add(it.getLong(0) to it.getLong(1))
+		}
+	}
 
 	private fun getDoneEntries(day: Long): List<Entry> = db.rawQuery(
 		"""SELECT t.$TASKS_ID, t.$TASKS_TEXT,
