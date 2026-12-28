@@ -5,7 +5,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import de.markusfisch.android.shadetasks.notification.postTaskNotification
+import de.markusfisch.android.shadetasks.notification.notifyTaskChange
 import java.util.Calendar
 
 private const val ACTION_REFRESH = "de.markusfisch.android.shadetasks.REFRESH"
@@ -45,10 +45,7 @@ class EventReceiver : BroadcastReceiver() {
 			Intent.ACTION_TIME_CHANGED,
 			Intent.ACTION_TIMEZONE_CHANGED,
 			Intent.ACTION_LOCALE_CHANGED,
-			ACTION_REFRESH -> {
-				context.postTaskNotification()
-				ActionReceiver.dispatchTaskChange()
-			}
+			ACTION_REFRESH -> context.notifyTaskChange()
 		}
 	}
 }

@@ -12,13 +12,13 @@ import de.markusfisch.android.shadetasks.R
 import de.markusfisch.android.shadetasks.app.db
 import de.markusfisch.android.shadetasks.database.normalizeTaskText
 import de.markusfisch.android.shadetasks.notification.KEY_TASK_TEXT
-import de.markusfisch.android.shadetasks.notification.postTaskNotification
+import de.markusfisch.android.shadetasks.notification.notifyTaskChange
 
 internal const val COMPLETION_FEEDBACK_MS = 300L
 
 class ActionReceiver : BroadcastReceiver() {
 	override fun onReceive(context: Context, intent: Intent?) {
-		val changed = when (intent?.action) {
+		when (intent?.action) {
 			ACTION_DONE -> {
 				val taskId = intent.getLongExtra(EXTRA_TASK_ID, 0L)
 				val due = intent.getLongExtra(EXTRA_DUE, 0L)
@@ -28,24 +28,20 @@ class ActionReceiver : BroadcastReceiver() {
 					val pending = goAsync()
 					Handler(Looper.getMainLooper()).postDelayed({
 						try {
-							context.postTaskNotification()
+							context.notifyTaskChange()
 						} finally {
 							pending.finish()
 						}
 					}, COMPLETION_FEEDBACK_MS)
-					dispatchTaskChange()
 					return
 				}
-				false
 			}
 
 			ACTION_ADD -> {
 				val text = RemoteInput.getResultsFromIntent(intent)
 					?.getCharSequence(KEY_TASK_TEXT)
 				val normalized = normalizeTaskText(text)
-				if (normalized == null) {
-					false
-				} else {
+				if (normalized != null) {
 					val saved = try {
 						db.insertTask(normalized) > 0L
 					} catch (_: SQLiteException) {
@@ -58,19 +54,15 @@ class ActionReceiver : BroadcastReceiver() {
 							Toast.LENGTH_SHORT
 						).show()
 					}
-					saved
 				}
 			}
 
-			ACTION_RESTORE -> false
+			ACTION_RESTORE -> Unit
 			else -> return
 		}
 		// Always re-post: this updates the list, clears the inline
 		// reply spinner and restores a dismissed notification.
-		context.postTaskNotification()
-		if (changed) {
-			dispatchTaskChange()
-		}
+		context.notifyTaskChange()
 	}
 
 	private fun check(context: Context, taskId: Long, due: Long): Boolean {
@@ -85,12 +77,6 @@ class ActionReceiver : BroadcastReceiver() {
 	}
 
 	companion object {
-		internal val taskChangeListeners = mutableSetOf<() -> Unit>()
-
-		internal fun dispatchTaskChange() {
-			taskChangeListeners.toList().forEach { it() }
-		}
-
 		const val ACTION_DONE = "de.markusfisch.android.shadetasks.DONE"
 		const val ACTION_ADD = "de.markusfisch.android.shadetasks.ADD"
 		const val ACTION_RESTORE = "de.markusfisch.android.shadetasks.RESTORE"

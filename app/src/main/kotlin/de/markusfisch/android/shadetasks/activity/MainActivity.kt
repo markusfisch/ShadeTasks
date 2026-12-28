@@ -26,15 +26,16 @@ import de.markusfisch.android.shadetasks.database.Entry
 import de.markusfisch.android.shadetasks.database.localDate
 import de.markusfisch.android.shadetasks.database.monthStart
 import de.markusfisch.android.shadetasks.notification.areTaskNotificationsEnabled
+import de.markusfisch.android.shadetasks.notification.notifyTaskChange
 import de.markusfisch.android.shadetasks.notification.postTaskNotification
-import de.markusfisch.android.shadetasks.receiver.ActionReceiver
+import de.markusfisch.android.shadetasks.notification.taskChangeListeners
 import de.markusfisch.android.shadetasks.widget.MonthView
 import java.util.Calendar
 import java.util.Locale
 
 class MainActivity : Activity() {
 	private val adapter = TaskAdapter()
-	private val onNotificationTasksChanged: () -> Unit = { updateCalendar() }
+	private val onTasksChanged: () -> Unit = { updateCalendar() }
 
 	private lateinit var notificationsBanner: View
 	private lateinit var monthTitle: TextView
@@ -104,7 +105,7 @@ class MainActivity : Activity() {
 
 	override fun onStart() {
 		super.onStart()
-		ActionReceiver.taskChangeListeners.add(onNotificationTasksChanged)
+		taskChangeListeners.add(onTasksChanged)
 	}
 
 	override fun onResume() {
@@ -117,7 +118,7 @@ class MainActivity : Activity() {
 	}
 
 	override fun onStop() {
-		ActionReceiver.taskChangeListeners.remove(onNotificationTasksChanged)
+		taskChangeListeners.remove(onTasksChanged)
 		super.onStop()
 	}
 
@@ -196,8 +197,7 @@ class MainActivity : Activity() {
 		message?.let {
 			Toast.makeText(this, it, Toast.LENGTH_SHORT).show()
 		}
-		postTaskNotification()
-		updateCalendar()
+		notifyTaskChange()
 	}
 
 	private fun requestNotificationPermissionOnce() {

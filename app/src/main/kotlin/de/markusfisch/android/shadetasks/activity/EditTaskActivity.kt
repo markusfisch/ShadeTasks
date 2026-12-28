@@ -19,8 +19,7 @@ import de.markusfisch.android.shadetasks.app.db
 import de.markusfisch.android.shadetasks.database.MAX_TASK_TEXT_LENGTH
 import de.markusfisch.android.shadetasks.database.Recurrence
 import de.markusfisch.android.shadetasks.database.normalizeTaskText
-import de.markusfisch.android.shadetasks.notification.postTaskNotification
-import de.markusfisch.android.shadetasks.receiver.ActionReceiver
+import de.markusfisch.android.shadetasks.notification.notifyTaskChange
 
 class EditTaskActivity : Activity() {
 	private var taskId = 0L
@@ -185,14 +184,6 @@ class EditTaskActivity : Activity() {
 			setText(message)
 			visibility = View.VISIBLE
 		}
-	}
-
-	// When opened from the notification, this activity runs in its own
-	// task and MainActivity may stay visible next to it in multi-window
-	// mode. It wouldn't be resumed then and must be told to refresh.
-	private fun notifyTaskChange() {
-		postTaskNotification()
-		ActionReceiver.dispatchTaskChange()
 	}
 
 	companion object {
