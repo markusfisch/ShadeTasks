@@ -258,9 +258,6 @@ class Database(context: Context) {
 					$COMPLETIONS_DONE TIMESTAMP NOT NULL,
 					PRIMARY KEY ($FK_TASK, $COMPLETIONS_DUE))"""
 			)
-			db.execSQL(
-				"CREATE INDEX ${COMPLETIONS}_by_due ON $COMPLETIONS ($COMPLETIONS_DUE)"
-			)
 		}
 
 		override fun onUpgrade(
