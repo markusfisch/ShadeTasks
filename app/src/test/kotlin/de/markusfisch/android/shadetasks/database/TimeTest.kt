@@ -9,12 +9,11 @@ import java.util.TimeZone
 
 class TimeTest {
 	@Test
-	fun monthStartDoesNotCarryForwardADaylightSavingGap() {
+	fun dayStartDoesNotCarryForwardADaylightSavingGap() {
 		val originalZone = TimeZone.getDefault()
 		TimeZone.setDefault(TimeZone.getTimeZone("America/Asuncion"))
 		try {
 			val midnight = Instant.parse("2017-11-01T03:00:00Z").toEpochMilli()
-			assertEquals(midnight, monthStart(2017, Calendar.NOVEMBER))
 			assertEquals(midnight, dayStart(localDate(2017, Calendar.NOVEMBER, 1)))
 		} finally {
 			TimeZone.setDefault(originalZone)

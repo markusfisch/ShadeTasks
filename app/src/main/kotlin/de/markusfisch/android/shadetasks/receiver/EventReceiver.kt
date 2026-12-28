@@ -5,21 +5,17 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import de.markusfisch.android.shadetasks.database.DAY
+import de.markusfisch.android.shadetasks.database.dayStart
+import de.markusfisch.android.shadetasks.database.localDate
 import de.markusfisch.android.shadetasks.notification.notifyTaskChange
-import java.util.Calendar
 
 private const val ACTION_REFRESH = "de.markusfisch.android.shadetasks.REFRESH"
 
 internal const val REFRESH_WINDOW_MS = 10 * 60 * 1000L
 
 fun Context.scheduleTaskRefresh() {
-	val midnight = Calendar.getInstance().apply {
-		add(Calendar.DAY_OF_MONTH, 1)
-		set(Calendar.HOUR_OF_DAY, 0)
-		set(Calendar.MINUTE, 0)
-		set(Calendar.SECOND, 0)
-		set(Calendar.MILLISECOND, 0)
-	}
+	val midnight = dayStart(localDate(System.currentTimeMillis()) + DAY)
 	val refresh = PendingIntent.getBroadcast(
 		this,
 		0,
@@ -31,7 +27,7 @@ fun Context.scheduleTaskRefresh() {
 	getSystemService(AlarmManager::class.java)
 		.setWindow(
 			AlarmManager.RTC_WAKEUP,
-			midnight.timeInMillis,
+			midnight,
 			REFRESH_WINDOW_MS,
 			refresh
 		)

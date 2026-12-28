@@ -3,13 +3,6 @@ package de.markusfisch.android.shadetasks.database
 import java.util.Calendar
 import java.util.TimeZone
 
-// Returns the start of the first day of the given month (0-based).
-fun monthStart(year: Int, month: Int): Long = Calendar.getInstance().run {
-	clear()
-	set(year, month, 1)
-	timeInMillis
-}
-
 // A task is a short line of text. Longer input, like a pasted document,
 // is cut off.
 const val MAX_TASK_TEXT_LENGTH = 500
@@ -40,6 +33,7 @@ fun localDate(time: Long): Long = Calendar.getInstance().run {
 	)
 }
 
+// The month is 0-based.
 fun localDate(year: Int, month: Int, day: Int): Long = utcCalendar().run {
 	clear()
 	set(year, month, day)

@@ -23,8 +23,8 @@ import de.markusfisch.android.shadetasks.R
 import de.markusfisch.android.shadetasks.app.db
 import de.markusfisch.android.shadetasks.database.DAY
 import de.markusfisch.android.shadetasks.database.Entry
+import de.markusfisch.android.shadetasks.database.dayStart
 import de.markusfisch.android.shadetasks.database.localDate
-import de.markusfisch.android.shadetasks.database.monthStart
 import de.markusfisch.android.shadetasks.notification.areTaskNotificationsEnabled
 import de.markusfisch.android.shadetasks.notification.notifyTaskChange
 import de.markusfisch.android.shadetasks.notification.postTaskNotification
@@ -150,15 +150,17 @@ class MainActivity : Activity() {
 		}
 		lastToday = localDate(today.timeInMillis)
 		val firstDay = localDate(year, month, 1)
+		val monthStart = dayStart(firstDay)
+		val monthEnd = dayStart(localDate(year, month + 1, 1))
 		monthTitle.text = DateFormat.format(
 			DateFormat.getBestDateTimePattern(Locale.getDefault(), "MMMMyyyy"),
-			monthStart(year, month)
+			monthStart
 		)
 		monthView.setMonth(
 			year,
 			month,
 			day,
-			db.getDoneDates(monthStart(year, month), monthStart(year, month + 1))
+			db.getDoneDates(monthStart, monthEnd)
 				.map { ((it - firstDay) / DAY).toInt() + 1 }
 				.toSet()
 		)
