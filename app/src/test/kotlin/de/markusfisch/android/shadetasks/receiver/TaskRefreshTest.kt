@@ -1,7 +1,9 @@
 package de.markusfisch.android.shadetasks.receiver
 
 import android.app.AlarmManager
+import android.app.NotificationManager
 import android.content.Intent
+import android.os.Looper
 import de.markusfisch.android.shadetasks.R
 import de.markusfisch.android.shadetasks.STRETCH
 import de.markusfisch.android.shadetasks.app.db
@@ -17,6 +19,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowToast
 import java.util.Calendar
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -70,12 +73,21 @@ class TaskRefreshTest {
 		val id = db.insertTask(STRETCH, yesterday, Recurrence.DAILY)
 		val shown = db.getOpenEntries(yesterday).single { it.taskId == id }
 
-		ActionReceiver().onReceive(
-			context, Intent(context, ActionReceiver::class.java)
+		// goAsync() works for delivered broadcasts only.
+		context.sendBroadcast(
+			Intent(context, ActionReceiver::class.java)
 				.setAction(ActionReceiver.ACTION_DONE)
 				.putExtra(ActionReceiver.EXTRA_TASK_ID, shown.taskId)
 				.putExtra(ActionReceiver.EXTRA_DUE, shown.due)
 		)
+		val notifications = shadowOf(
+			context.getSystemService(NotificationManager::class.java)
+		)
+		val looper = shadowOf(Looper.getMainLooper())
+		looper.idle()
+		assertEquals(0, notifications.size())
+		looper.idleFor(COMPLETION_FEEDBACK_MS, TimeUnit.MILLISECONDS)
+		assertEquals(1, notifications.size())
 
 		assertNotNull(
 			db.getEntries(localDate(System.currentTimeMillis()))

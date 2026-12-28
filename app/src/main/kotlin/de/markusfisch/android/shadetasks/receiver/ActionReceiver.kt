@@ -5,13 +5,16 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.database.sqlite.SQLiteException
+import android.os.Handler
+import android.os.Looper
 import android.widget.Toast
 import de.markusfisch.android.shadetasks.R
 import de.markusfisch.android.shadetasks.app.db
 import de.markusfisch.android.shadetasks.database.normalizeTaskText
 import de.markusfisch.android.shadetasks.notification.KEY_TASK_TEXT
 import de.markusfisch.android.shadetasks.notification.postTaskNotification
-import de.markusfisch.android.shadetasks.notification.showTaskCompletion
+
+internal const val COMPLETION_FEEDBACK_MS = 300L
 
 class ActionReceiver : BroadcastReceiver() {
 	override fun onReceive(context: Context, intent: Intent?) {
@@ -19,19 +22,21 @@ class ActionReceiver : BroadcastReceiver() {
 			ACTION_DONE -> {
 				val taskId = intent.getLongExtra(EXTRA_TASK_ID, 0L)
 				val due = intent.getLongExtra(EXTRA_DUE, 0L)
-				// An old notification can show an entry that isn't listed
-				// anymore. It's checked all the same.
-				val entry = db.getOpenEntries().find {
-					it.taskId == taskId && it.due == due
-				}
-				val checked = check(context, taskId, due)
-				if (checked && entry != null) {
+				if (check(context, taskId, due)) {
+					// System UI toggles the checkbox. Let it be seen
+					// before the entry disappears.
 					val pending = goAsync()
-					context.showTaskCompletion(entry) { pending.finish() }
+					Handler(Looper.getMainLooper()).postDelayed({
+						try {
+							context.postTaskNotification()
+						} finally {
+							pending.finish()
+						}
+					}, COMPLETION_FEEDBACK_MS)
 					dispatchTaskChange()
 					return
 				}
-				checked
+				false
 			}
 
 			ACTION_ADD -> {

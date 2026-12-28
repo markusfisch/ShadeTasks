@@ -11,8 +11,6 @@ import android.content.Intent
 import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import android.view.View
 import android.widget.RemoteViews
 import de.markusfisch.android.shadetasks.R
@@ -34,29 +32,6 @@ private const val REQUEST_ADD = 2
 private const val REQUEST_RESTORE = 3
 private const val REQUEST_DONE = 4
 private const val REQUEST_EDIT = 5
-private const val COMPLETION_FEEDBACK_MS = 300L
-
-private val recentlyCompleted = mutableListOf<Entry>()
-private val notificationHandler = Handler(Looper.getMainLooper())
-
-internal fun Context.showTaskCompletion(entry: Entry, onFinished: () -> Unit) {
-	val completed = entry.copy(done = System.currentTimeMillis())
-	val context = applicationContext
-	recentlyCompleted.add(completed)
-	notificationHandler.postDelayed({
-		recentlyCompleted.remove(completed)
-		try {
-			context.postTaskNotification()
-		} finally {
-			onFinished()
-		}
-	}, COMPLETION_FEEDBACK_MS)
-	// The native checkbox toggles in System UI. Leave it in place
-	// during the animation and only redraw the icon on older devices.
-	if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-		context.postTaskNotification()
-	}
-}
 
 fun Context.postTaskNotification() {
 	scheduleTaskRefresh()
@@ -88,14 +63,6 @@ fun Context.areTaskNotificationsEnabled(): Boolean {
 private fun Context.buildTaskNotification(): Notification {
 	val openEntries = db.getOpenEntries()
 	val openCount = openEntries.size
-	val feedback = recentlyCompleted.filter { completed ->
-		openEntries.none {
-			it.taskId == completed.taskId
-		}
-	}
-	val entries = (openEntries + feedback)
-		.sortedByDescending { it.taskId }
-		.take(MAX_VISIBLE_TASKS)
 
 	val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
 		Notification.Builder(this, CHANNEL_TASKS)
@@ -140,7 +107,7 @@ private fun Context.buildTaskNotification(): Notification {
 		)
 		.addAction(buildAddAction())
 		.setStyle(Notification.DecoratedCustomViewStyle())
-		.setCustomBigContentView(buildTaskList(entries, openCount))
+		.setCustomBigContentView(buildTaskList(openEntries))
 	if (openEntries.isNotEmpty()) {
 		builder.setContentText(openEntries.joinToString(", ") { it.text })
 	}
@@ -170,39 +137,20 @@ private fun Context.buildAddAction(): Notification.Action {
 	).addRemoteInput(remoteInput).build()
 }
 
-private fun Context.buildTaskList(
-	entries: List<Entry>,
-	openCount: Int
-): RemoteViews {
+private fun Context.buildTaskList(openEntries: List<Entry>): RemoteViews {
 	val views = RemoteViews(packageName, R.layout.notification_tasks)
 	views.removeAllViews(R.id.tasks)
-	entries.forEach { entry ->
+	openEntries.take(MAX_VISIBLE_TASKS).forEach { entry ->
 		val row = RemoteViews(packageName, R.layout.notification_task)
 		row.setTextViewText(R.id.text, entry.text)
-		if (entry.done == null) {
-			row.setOnClickPendingIntent(
-				R.id.check,
-				actionPendingIntent(
-					ActionReceiver.ACTION_DONE,
-					REQUEST_DONE,
-					entry
-				)
+		row.setOnClickPendingIntent(
+			R.id.check,
+			actionPendingIntent(
+				ActionReceiver.ACTION_DONE,
+				REQUEST_DONE,
+				entry
 			)
-		} else {
-			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-				row.setCompoundButtonChecked(R.id.check, true)
-				row.setBoolean(R.id.check, "setEnabled", false)
-			} else {
-				row.setImageViewResource(
-					R.id.check,
-					R.drawable.ic_check_box_checked
-				)
-			}
-			row.setContentDescription(
-				R.id.check,
-				getString(R.string.task_completed)
-			)
-		}
+		)
 		row.setOnClickPendingIntent(
 			R.id.text,
 			PendingIntent.getActivity(
@@ -222,9 +170,9 @@ private fun Context.buildTaskList(
 	}
 	views.setViewVisibility(
 		R.id.empty,
-		if (entries.isEmpty()) View.VISIBLE else View.GONE
+		if (openEntries.isEmpty()) View.VISIBLE else View.GONE
 	)
-	val more = openCount - entries.count { it.done == null }
+	val more = openEntries.size - MAX_VISIBLE_TASKS
 	if (more > 0) {
 		views.setTextViewText(
 			R.id.more,

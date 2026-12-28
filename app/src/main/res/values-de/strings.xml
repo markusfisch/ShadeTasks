@@ -21,7 +21,6 @@
 		<item>Alle 30 Tage</item>
 	</string-array>
 	<string name="mark_done">Als erledigt markieren</string>
-	<string name="task_completed">Erledigt</string>
 	<string name="task_list_updated">Die Aufgabenliste wurde aktualisiert. Prüfe die Liste, bevor du es noch einmal versuchst.</string>
 	<string name="edit_task">Aufgabe bearbeiten</string>
 	<string name="save">Speichern</string>
