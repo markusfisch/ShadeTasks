@@ -1,6 +1,6 @@
 <resources>
 	<string name="channel_tasks">Aufgaben</string>
-	<string name="nothing_to_do">Nichts zu tun</string>
+	<string name="nothing_to_do">Keine Aufgaben</string>
 	<plurals name="open_tasks">
 		<item quantity="one">%d offene Aufgabe</item>
 		<item quantity="other">%d offene Aufgaben</item>

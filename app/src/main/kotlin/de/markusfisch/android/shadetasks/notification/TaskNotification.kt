@@ -156,10 +156,6 @@ private fun Context.buildTaskList(openEntries: List<Entry>): RemoteViews {
 		)
 		views.addView(R.id.tasks, row)
 	}
-	views.setViewVisibility(
-		R.id.empty,
-		if (openEntries.isEmpty()) View.VISIBLE else View.GONE
-	)
 	val more = openEntries.size - MAX_VISIBLE_TASKS
 	if (more > 0) {
 		views.setTextViewText(
