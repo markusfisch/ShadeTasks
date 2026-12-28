@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.Instant
-import java.util.Calendar
+import java.time.LocalDate
 import java.util.TimeZone
 
 class TimeTest {
@@ -14,7 +14,7 @@ class TimeTest {
 		TimeZone.setDefault(TimeZone.getTimeZone("America/Asuncion"))
 		try {
 			val midnight = Instant.parse("2017-11-01T03:00:00Z").toEpochMilli()
-			assertEquals(midnight, dayStart(localDate(2017, Calendar.NOVEMBER, 1)))
+			assertEquals(midnight, dayStart(LocalDate.of(2017, 11, 1)))
 		} finally {
 			TimeZone.setDefault(originalZone)
 		}

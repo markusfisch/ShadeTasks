@@ -3,6 +3,7 @@ package de.markusfisch.android.shadetasks.database
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.time.LocalDate
 
 class ScheduleTest {
 	@Test
@@ -57,11 +58,11 @@ class ScheduleTest {
 
 	@Test
 	fun thirtyDaysUsesFixedIntervalsAcrossMonths() {
-		val anchor = localDate(2028, 0, 31)
+		val anchor = LocalDate.of(2028, 1, 31)
 		val schedule = Schedule(listOf(Rule(anchor, anchor, Recurrence.EVERY_30_DAYS)))
-		assertEquals(localDate(2028, 2, 1), schedule.lastDue(localDate(2028, 2, 30)))
-		assertEquals(localDate(2028, 2, 31), schedule.lastDue(localDate(2028, 2, 31)))
+		assertEquals(LocalDate.of(2028, 3, 1), schedule.lastDue(LocalDate.of(2028, 3, 30)))
+		assertEquals(LocalDate.of(2028, 3, 31), schedule.lastDue(LocalDate.of(2028, 3, 31)))
 	}
 
-	private fun dec(day: Int) = localDate(2026, 11, day)
+	private fun dec(day: Int) = LocalDate.of(2026, 12, day)
 }

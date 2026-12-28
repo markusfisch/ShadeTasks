@@ -18,7 +18,9 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowToast
-import java.util.Calendar
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
@@ -28,10 +30,7 @@ class TaskRefreshTest {
 	fun staleCheckOnlyRefreshesTheNotification() {
 		val context = RuntimeEnvironment.getApplication()
 		val now = System.currentTimeMillis()
-		val yesterday = Calendar.getInstance().apply {
-			timeInMillis = now
-			add(Calendar.DATE, -1)
-		}.timeInMillis
+		val yesterday = ZonedDateTime.now().minusDays(1).toInstant().toEpochMilli()
 		val id = db.insertTask(STRETCH, localDate(yesterday), Recurrence.DAILY)
 		// Checked in the app, but the notification still shows it.
 		val stale = db.getOpenEntries(yesterday).single { it.taskId == id }
@@ -39,7 +38,7 @@ class TaskRefreshTest {
 		val intent = Intent(context, ActionReceiver::class.java)
 			.setAction(ActionReceiver.ACTION_DONE)
 			.putExtra(ActionReceiver.EXTRA_TASK_ID, stale.taskId)
-			.putExtra(ActionReceiver.EXTRA_DUE, stale.due)
+			.putExtra(ActionReceiver.EXTRA_DUE, stale.due.toEpochDay())
 
 		ActionReceiver().onReceive(context, intent)
 
@@ -53,23 +52,15 @@ class TaskRefreshTest {
 		val alarm = shadowOf(alarmManager).peekNextScheduledAlarm()
 		assertEquals(AlarmManager.RTC_WAKEUP, alarm?.getType())
 		assertEquals(REFRESH_WINDOW_MS, alarm?.getWindowLengthMs())
-		val midnight = Calendar.getInstance().apply {
-			timeInMillis = now
-			add(Calendar.DATE, 1)
-			set(Calendar.HOUR_OF_DAY, 0)
-			set(Calendar.MINUTE, 0)
-			set(Calendar.SECOND, 0)
-			set(Calendar.MILLISECOND, 0)
-		}.timeInMillis
+		val midnight = LocalDate.now().plusDays(1)
+			.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 		assertEquals(midnight, alarm?.getTriggerAtMs())
 	}
 
 	@Test
 	fun oldNotificationChecksTheEntryItShows() {
 		val context = RuntimeEnvironment.getApplication()
-		val yesterday = Calendar.getInstance().apply {
-			add(Calendar.DATE, -1)
-		}.timeInMillis
+		val yesterday = ZonedDateTime.now().minusDays(1).toInstant().toEpochMilli()
 		val id = db.insertTask(STRETCH, localDate(yesterday), Recurrence.DAILY)
 		val shown = db.getOpenEntries(yesterday).single { it.taskId == id }
 
@@ -78,7 +69,7 @@ class TaskRefreshTest {
 			Intent(context, ActionReceiver::class.java)
 				.setAction(ActionReceiver.ACTION_DONE)
 				.putExtra(ActionReceiver.EXTRA_TASK_ID, shown.taskId)
-				.putExtra(ActionReceiver.EXTRA_DUE, shown.due)
+				.putExtra(ActionReceiver.EXTRA_DUE, shown.due.toEpochDay())
 		)
 		val notifications = shadowOf(
 			context.getSystemService(NotificationManager::class.java)
@@ -90,11 +81,11 @@ class TaskRefreshTest {
 		assertEquals(1, notifications.size())
 
 		assertNotNull(
-			db.getEntries(localDate(System.currentTimeMillis()))
+			db.getEntries(LocalDate.now())
 				.single { it.taskId == id && it.due == shown.due }.done
 		)
 		assertEquals(
-			localDate(System.currentTimeMillis()),
+			LocalDate.now(),
 			db.getOpenEntries().single { it.taskId == id }.due
 		)
 	}

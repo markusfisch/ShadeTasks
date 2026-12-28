@@ -13,10 +13,8 @@ import android.widget.TextView
 import de.markusfisch.android.shadetasks.ORIGINAL
 import de.markusfisch.android.shadetasks.R
 import de.markusfisch.android.shadetasks.app.db
-import de.markusfisch.android.shadetasks.database.DAY
 import de.markusfisch.android.shadetasks.database.Database
 import de.markusfisch.android.shadetasks.database.Recurrence
-import de.markusfisch.android.shadetasks.database.localDate
 import de.markusfisch.android.shadetasks.notification.KEY_TASK_TEXT
 import de.markusfisch.android.shadetasks.receiver.ActionReceiver
 import org.junit.Assert.assertEquals
@@ -33,6 +31,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAlertDialog
 import org.robolectric.shadows.ShadowToast
+import java.time.LocalDate
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -50,9 +49,9 @@ class EditTaskActivityTest {
 
 	@Test
 	fun newTaskStartsOnTheGivenDay() {
-		val start = localDate(System.currentTimeMillis()) + 3 * DAY
+		val start = LocalDate.now().plusDays(3)
 		val intent = Intent(RuntimeEnvironment.getApplication(), EditTaskActivity::class.java)
-			.putExtra(EditTaskActivity.EXTRA_START, start)
+			.putExtra(EditTaskActivity.EXTRA_START, start.toEpochDay())
 		Robolectric.buildActivity(EditTaskActivity::class.java, intent).setup().use {
 			val activity = it.get()
 			assertNotEquals(activity.getString(R.string.new_task), activity.title)
@@ -107,7 +106,7 @@ class EditTaskActivityTest {
 	fun repeatingTaskCanBeEndedInsteadOfRemoved() {
 		val id = db.insertTask(
 			ORIGINAL,
-			localDate(System.currentTimeMillis()) - 2 * DAY,
+			LocalDate.now().minusDays(2),
 			Recurrence.DAILY
 		)
 		val intent = Intent(RuntimeEnvironment.getApplication(), EditTaskActivity::class.java)

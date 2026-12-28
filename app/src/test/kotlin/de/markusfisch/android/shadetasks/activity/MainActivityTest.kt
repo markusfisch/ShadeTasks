@@ -13,7 +13,6 @@ import de.markusfisch.android.shadetasks.STRETCH
 import de.markusfisch.android.shadetasks.app.db
 import de.markusfisch.android.shadetasks.database.Database
 import de.markusfisch.android.shadetasks.database.Recurrence
-import de.markusfisch.android.shadetasks.database.localDate
 import de.markusfisch.android.shadetasks.receiver.ActionReceiver
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -25,7 +24,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowToast
-import java.util.Calendar
+import java.time.LocalDate
 import java.util.TimeZone
 
 @RunWith(RobolectricTestRunner::class)
@@ -46,15 +45,15 @@ class MainActivityTest {
 			val saved = Bundle()
 			Robolectric.buildActivity(MainActivity::class.java).setup().use {
 				it.saveInstanceState(saved)
-				assertEquals(today(), selection(saved))
+				assertEquals(LocalDate.now(), selection(saved))
 			}
 
 			TimeZone.setDefault(TimeZone.getTimeZone("GMT-12:00"))
-			assertNotEquals(selection(saved), today())
+			assertNotEquals(selection(saved), LocalDate.now())
 			val restored = Bundle()
 			Robolectric.buildActivity(MainActivity::class.java).setup(saved).use {
 				it.saveInstanceState(restored)
-				assertEquals(today(), selection(restored))
+				assertEquals(LocalDate.now(), selection(restored))
 			}
 		} finally {
 			TimeZone.setDefault(originalTimeZone)
@@ -63,21 +62,13 @@ class MainActivityTest {
 
 	@Test
 	fun missedTaskCanBeCheckedAndUncheckedOnAPastDay() {
-		val created = Calendar.getInstance().apply { add(Calendar.DATE, -9) }
-		val past = Calendar.getInstance().apply { add(Calendar.DATE, -4) }
-		val selected = listOf(
-			past.get(Calendar.YEAR),
-			past.get(Calendar.MONTH),
-			past.get(Calendar.DAY_OF_MONTH)
-		)
-
-		val id = db.insertTask(STRETCH, localDate(created.timeInMillis))
+		val today = LocalDate.now()
+		val past = today.minusDays(4)
+		val id = db.insertTask(STRETCH, today.minusDays(9))
 		taskId = id
 		val saved = Bundle().apply {
-			putInt(MainActivity.STATE_YEAR, selected[0])
-			putInt(MainActivity.STATE_MONTH, selected[1])
-			putInt(MainActivity.STATE_DAY, selected[2])
-			putLong(MainActivity.STATE_LAST_TODAY, localDate(System.currentTimeMillis()))
+			putLong(MainActivity.STATE_SELECTED_DATE, past.toEpochDay())
+			putLong(MainActivity.STATE_LAST_TODAY, today.toEpochDay())
 		}
 		Robolectric.buildActivity(MainActivity::class.java).setup(saved).use {
 			val list = it.get().findViewById<ListView>(R.id.task_list)
@@ -94,16 +85,16 @@ class MainActivityTest {
 			}
 			it.get().findViewById<View>(R.id.add_task).performClick()
 			assertEquals(
-				localDate(past.timeInMillis),
+				past.toEpochDay(),
 				shadowOf(it.get()).nextStartedActivity
 					.getLongExtra(EditTaskActivity.EXTRA_START, 0L)
 			)
 			val state = Bundle()
 			it.saveInstanceState(state)
-			assertEquals(selected, selection(state))
+			assertEquals(past, selection(state))
 			assertEquals(
-				listOf(localDate(past.timeInMillis)),
-				db.getDoneDates(0L, Long.MAX_VALUE)
+				setOf(past),
+				doneDates()
 			)
 		}
 	}
@@ -163,14 +154,14 @@ class MainActivityTest {
 					val intent = Intent(activity, ActionReceiver::class.java)
 						.setAction(ActionReceiver.ACTION_DONE)
 						.putExtra(ActionReceiver.EXTRA_TASK_ID, entry.taskId)
-						.putExtra(ActionReceiver.EXTRA_DUE, entry.due)
+						.putExtra(ActionReceiver.EXTRA_DUE, entry.due.toEpochDay())
 					ActionReceiver().onReceive(activity, intent)
 					assertEquals(
 						activity.getString(R.string.task_save_failed),
 						ShadowToast.getTextOfLatestToast()
 					)
 					assertEquals(id, db.getOpenEntries().single().taskId)
-					assertEquals(0, db.getDoneDates(0L, Long.MAX_VALUE).size)
+					assertEquals(0, doneDates().size)
 				} finally {
 					database.execSQL("DROP TRIGGER reject_insert")
 				}
@@ -178,13 +169,10 @@ class MainActivityTest {
 		}
 	}
 
-	private fun today() = Calendar.getInstance().run {
-		listOf(get(Calendar.YEAR), get(Calendar.MONTH), get(Calendar.DAY_OF_MONTH))
-	}
+	private fun selection(state: Bundle) =
+		LocalDate.ofEpochDay(state.getLong(MainActivity.STATE_SELECTED_DATE))
 
-	private fun selection(state: Bundle) = listOf(
-		state.getInt(MainActivity.STATE_YEAR),
-		state.getInt(MainActivity.STATE_MONTH),
-		state.getInt(MainActivity.STATE_DAY)
-	)
+	// Everything that was done until now.
+	private fun doneDates() =
+		db.getDoneDates(LocalDate.ofEpochDay(0), LocalDate.now().plusDays(1))
 }

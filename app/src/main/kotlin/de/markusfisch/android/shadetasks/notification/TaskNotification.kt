@@ -184,7 +184,7 @@ private fun Context.actionPendingIntent(
 			"today-entry", "${entry.taskId}/${entry.due}", null
 		)
 		intent.putExtra(ActionReceiver.EXTRA_TASK_ID, entry.taskId)
-		intent.putExtra(ActionReceiver.EXTRA_DUE, entry.due)
+		intent.putExtra(ActionReceiver.EXTRA_DUE, entry.due.toEpochDay())
 	}
 	return PendingIntent.getBroadcast(
 		this,

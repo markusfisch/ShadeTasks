@@ -13,7 +13,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import java.util.Calendar
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZoneOffset
 import java.util.TimeZone
 
 @RunWith(RobolectricTestRunner::class)
@@ -24,7 +26,7 @@ class DatabaseTest {
 	@Before
 	fun setUp() {
 		defaultTimeZone = TimeZone.getDefault()
-		TimeZone.setDefault(TimeZone.getTimeZone(UTC))
+		TimeZone.setDefault(TimeZone.getTimeZone(ZoneOffset.UTC))
 		RuntimeEnvironment.getApplication().deleteDatabase(Database.FILE_NAME)
 	}
 
@@ -69,7 +71,7 @@ class DatabaseTest {
 					entry.copy(done = at(day, 12)),
 					db.getEntries(date(day), today).single()
 				)
-				assertEquals(listOf(date(day)), db.getDoneDates(date(1), date(31)))
+				assertEquals(setOf(date(day)), db.getDoneDates(date(1), date(31)))
 				assertTrue(db.uncheck(entry.taskId, entry.due))
 				assertFalse(db.uncheck(entry.taskId, entry.due))
 			}
@@ -91,7 +93,7 @@ class DatabaseTest {
 		assertTrue(db.getEntries(date(15), at(15, 12)).isEmpty())
 		assertTrue(db.getEntries(date(9), at(15, 12)).isEmpty())
 		assertEquals(at(11, 10), db.getEntries(date(11), at(15, 12)).single().done)
-		assertEquals(listOf(date(11)), db.getDoneDates(date(1), date(31)))
+		assertEquals(setOf(date(11)), db.getDoneDates(date(1), date(31)))
 		assertNull(db.getEntries(date(2), at(15, 12)).single().done)
 		assertEquals(date(16), db.getOpenEntries(at(16, 12)).single().due)
 	}
@@ -117,7 +119,7 @@ class DatabaseTest {
 			entry.copy(done = at(5, 12)),
 			db.getEntries(date(5), today).single()
 		)
-		assertEquals(listOf(date(5)), db.getDoneDates(date(1), date(31)))
+		assertEquals(setOf(date(5)), db.getDoneDates(date(1), date(31)))
 		assertTrue(db.getOpenEntries(today).isEmpty())
 
 		assertTrue(db.uncheck(id, entry.due))
@@ -311,7 +313,7 @@ class DatabaseTest {
 				db.getEntries(date(it), now).isEmpty() &&
 						db.getOpenEntries(at(it, 12)).isEmpty()
 			})
-			assertEquals(case, listOf(date(2)), db.getDoneDates(date(1), date(31)))
+			assertEquals(case, setOf(date(2)), db.getDoneDates(date(1), date(31)))
 			assertEquals(case, Recurrence.NONE, db.getTask(id)?.recurrence)
 			db.removeTask(id)
 		}
@@ -356,11 +358,10 @@ class DatabaseTest {
 
 	private fun database() = Database(RuntimeEnvironment.getApplication())
 
-	private fun date(day: Int) = localDate(2026, Calendar.DECEMBER, day)
+	// Days after the 31st are in January.
+	private fun date(day: Int) =
+		LocalDate.of(2026, 12, 1).plusDays(day - 1L)
 
-	private fun at(day: Int, hour: Int = 0) = Calendar.getInstance().run {
-		clear()
-		set(2026, Calendar.DECEMBER, day, hour, 0)
-		timeInMillis
-	}
+	private fun at(day: Int, hour: Int = 0) = date(day).atTime(hour, 0)
+		.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 }

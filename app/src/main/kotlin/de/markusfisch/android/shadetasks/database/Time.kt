@@ -1,7 +1,8 @@
 package de.markusfisch.android.shadetasks.database
 
-import java.util.Calendar
-import java.util.TimeZone
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 // A task is a short line of text. Longer input, like a pasted document,
 // is cut off.
@@ -20,40 +21,10 @@ fun normalizeTaskText(text: CharSequence?): String? {
 	return normalized.takeIf { it.isNotEmpty() }
 }
 
-// Use UTC midnight as a calendar-day key so interval arithmetic uses
-// whole days.
-internal const val DAY = 24 * 60 * 60 * 1000L
-
-fun localDate(time: Long): Long = Calendar.getInstance().run {
-	timeInMillis = time
-	localDate(
-		get(Calendar.YEAR),
-		get(Calendar.MONTH),
-		get(Calendar.DAY_OF_MONTH)
-	)
-}
-
-// The month is 0-based.
-fun localDate(year: Int, month: Int, day: Int): Long = utcCalendar().run {
-	clear()
-	set(year, month, day)
-	timeInMillis
-}
+// Returns the local date at the given time.
+fun localDate(time: Long): LocalDate =
+	Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).toLocalDate()
 
 // Returns the time at which the given date starts in the local time zone.
-fun dayStart(date: Long): Long {
-	val utc = utcCalendar().apply { timeInMillis = date }
-	return Calendar.getInstance().run {
-		clear()
-		set(
-			utc.get(Calendar.YEAR),
-			utc.get(Calendar.MONTH),
-			utc.get(Calendar.DAY_OF_MONTH)
-		)
-		timeInMillis
-	}
-}
-
-internal const val UTC = "UTC"
-
-private fun utcCalendar() = Calendar.getInstance(TimeZone.getTimeZone(UTC))
+fun dayStart(date: LocalDate): Long =
+	date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()

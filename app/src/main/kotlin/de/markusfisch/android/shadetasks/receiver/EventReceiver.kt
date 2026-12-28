@@ -5,17 +5,16 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import de.markusfisch.android.shadetasks.database.DAY
 import de.markusfisch.android.shadetasks.database.dayStart
-import de.markusfisch.android.shadetasks.database.localDate
 import de.markusfisch.android.shadetasks.notification.notifyTaskChange
+import java.time.LocalDate
 
 private const val ACTION_REFRESH = "de.markusfisch.android.shadetasks.REFRESH"
 
 internal const val REFRESH_WINDOW_MS = 10 * 60 * 1000L
 
 fun Context.scheduleTaskRefresh() {
-	val midnight = dayStart(localDate(System.currentTimeMillis()) + DAY)
+	val midnight = dayStart(LocalDate.now().plusDays(1))
 	val refresh = PendingIntent.getBroadcast(
 		this,
 		0,

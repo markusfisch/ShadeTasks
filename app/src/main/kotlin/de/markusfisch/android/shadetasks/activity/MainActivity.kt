@@ -20,16 +20,15 @@ import android.widget.TextView
 import android.widget.Toast
 import de.markusfisch.android.shadetasks.R
 import de.markusfisch.android.shadetasks.app.db
-import de.markusfisch.android.shadetasks.database.DAY
 import de.markusfisch.android.shadetasks.database.Entry
 import de.markusfisch.android.shadetasks.database.dayStart
-import de.markusfisch.android.shadetasks.database.localDate
 import de.markusfisch.android.shadetasks.notification.areTaskNotificationsEnabled
 import de.markusfisch.android.shadetasks.notification.notifyTaskChange
 import de.markusfisch.android.shadetasks.notification.postTaskNotification
 import de.markusfisch.android.shadetasks.notification.taskChangeListeners
 import de.markusfisch.android.shadetasks.widget.MonthView
-import java.util.Calendar
+import java.time.LocalDate
+import java.time.ZonedDateTime
 import java.util.Locale
 
 class MainActivity : Activity() {
@@ -40,10 +39,8 @@ class MainActivity : Activity() {
 	private lateinit var monthTitle: TextView
 	private lateinit var monthView: MonthView
 
-	private var year = 0
-	private var month = 0
-	private var day = 0
-	private var lastToday = 0L
+	private var selectedDate = LocalDate.now()
+	private var lastToday = selectedDate
 
 	override fun onCreate(state: Bundle?) {
 		super.onCreate(state)
@@ -70,7 +67,7 @@ class MainActivity : Activity() {
 		findViewById<View>(R.id.add_task).setOnClickListener {
 			startActivity(
 				Intent(this, EditTaskActivity::class.java)
-					.putExtra(EditTaskActivity.EXTRA_START, selectedDate())
+					.putExtra(EditTaskActivity.EXTRA_START, selectedDate.toEpochDay())
 			)
 		}
 		calendar.findViewById<View>(R.id.previous_month).setOnClickListener {
@@ -80,7 +77,7 @@ class MainActivity : Activity() {
 			changeMonth(1)
 		}
 		monthView.onDaySelected = { selected ->
-			day = selected
+			selectedDate = selected
 			updateTaskList()
 		}
 		listView.adapter = adapter
@@ -91,17 +88,13 @@ class MainActivity : Activity() {
 			)
 		}
 
-		val now = Calendar.getInstance()
-		year = state?.getInt(STATE_YEAR) ?: now.get(Calendar.YEAR)
-		month = state?.getInt(STATE_MONTH) ?: now.get(Calendar.MONTH)
-		day = state?.getInt(STATE_DAY) ?: now.get(Calendar.DAY_OF_MONTH)
-		// Remember which date was today when the state was saved, so
-		// updateCalendar() can still follow to the new date.
-		val today = localDate(now.timeInMillis)
-		lastToday = state?.getLong(STATE_LAST_TODAY, today) ?: today
-
 		if (state == null) {
 			requestNotificationPermissionOnce()
+		} else {
+			selectedDate = LocalDate.ofEpochDay(state.getLong(STATE_SELECTED_DATE))
+			// Remember which date was today when the state was saved, so
+			// updateCalendar() can still follow to the new date.
+			lastToday = LocalDate.ofEpochDay(state.getLong(STATE_LAST_TODAY))
 		}
 	}
 
@@ -126,60 +119,38 @@ class MainActivity : Activity() {
 
 	override fun onSaveInstanceState(outState: Bundle) {
 		super.onSaveInstanceState(outState)
-		outState.putInt(STATE_YEAR, year)
-		outState.putInt(STATE_MONTH, month)
-		outState.putInt(STATE_DAY, day)
-		outState.putLong(STATE_LAST_TODAY, lastToday)
+		outState.putLong(STATE_SELECTED_DATE, selectedDate.toEpochDay())
+		outState.putLong(STATE_LAST_TODAY, lastToday.toEpochDay())
 	}
 
-	private fun changeMonth(delta: Int) {
-		val cal = Calendar.getInstance()
-		cal.clear()
-		cal.set(year, month, 1)
-		cal.add(Calendar.MONTH, delta)
-		year = cal.get(Calendar.YEAR)
-		month = cal.get(Calendar.MONTH)
-		day = day.coerceAtMost(cal.getActualMaximum(Calendar.DAY_OF_MONTH))
+	private fun changeMonth(delta: Long) {
+		selectedDate = selectedDate.plusMonths(delta)
 		updateCalendar()
 	}
 
 	private fun updateCalendar() {
-		val today = Calendar.getInstance()
-		if (selectedDate() == lastToday) {
-			year = today.get(Calendar.YEAR)
-			month = today.get(Calendar.MONTH)
-			day = today.get(Calendar.DAY_OF_MONTH)
-		}
-		lastToday = localDate(today.timeInMillis)
-		val firstDay = localDate(year, month, 1)
-		val monthStart = dayStart(firstDay)
-		val monthEnd = dayStart(localDate(year, month + 1, 1))
+		val today = LocalDate.now()
+		if (selectedDate == lastToday) selectedDate = today
+		lastToday = today
+		val firstDay = selectedDate.withDayOfMonth(1)
 		monthTitle.text = DateFormat.format(
 			DateFormat.getBestDateTimePattern(Locale.getDefault(), "MMMMyyyy"),
-			monthStart
+			dayStart(firstDay)
 		)
 		monthView.setMonth(
-			year,
-			month,
-			day,
-			db.getDoneDates(monthStart, monthEnd)
-				.map { ((it - firstDay) / DAY).toInt() + 1 }
-				.toSet()
+			selectedDate,
+			db.getDoneDates(firstDay, firstDay.plusMonths(1))
 		)
 		updateTaskList()
 	}
 
 	private fun updateTaskList() {
-		adapter.setEntries(db.getEntries(selectedDate()))
+		adapter.setEntries(db.getEntries(selectedDate))
 	}
-
-	private fun selectedDate() = localDate(year, month, day)
 
 	// A task is done on the day it's checked on in the calendar.
-	private fun selectedDayNow() = Calendar.getInstance().run {
-		set(year, month, day)
-		timeInMillis
-	}
+	private fun selectedDayNow(): Long =
+		ZonedDateTime.now().with(selectedDate).toInstant().toEpochMilli()
 
 	private fun setDone(entry: Entry, done: Boolean) {
 		val changed = try {
@@ -268,7 +239,7 @@ class MainActivity : Activity() {
 			checkbox.setOnCheckedChangeListener(null)
 			checkbox.isChecked = entry.done != null
 			val planned = entry.done == null &&
-					entry.due > localDate(System.currentTimeMillis())
+					entry.due > LocalDate.now()
 			checkbox.isEnabled = !planned
 			checkbox.contentDescription = entry.text
 			checkbox.setOnCheckedChangeListener { _, checked ->
@@ -292,9 +263,7 @@ class MainActivity : Activity() {
 	}
 
 	companion object {
-		internal const val STATE_YEAR = "year"
-		internal const val STATE_MONTH = "month"
-		internal const val STATE_DAY = "day"
+		internal const val STATE_SELECTED_DATE = "selected_date"
 		internal const val STATE_LAST_TODAY = "last_today_date"
 
 		private const val TWO_PANE_MIN_WIDTH_DP = 640

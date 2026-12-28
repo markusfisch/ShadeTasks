@@ -20,13 +20,13 @@ import de.markusfisch.android.shadetasks.app.db
 import de.markusfisch.android.shadetasks.database.MAX_TASK_TEXT_LENGTH
 import de.markusfisch.android.shadetasks.database.Recurrence
 import de.markusfisch.android.shadetasks.database.dayStart
-import de.markusfisch.android.shadetasks.database.localDate
 import de.markusfisch.android.shadetasks.database.normalizeTaskText
 import de.markusfisch.android.shadetasks.notification.notifyTaskChange
+import java.time.LocalDate
 
 class EditTaskActivity : Activity() {
 	private var taskId = 0L
-	private var start = 0L
+	private var start = LocalDate.now()
 	private var initialRecurrence = Recurrence.NONE
 	private lateinit var repeat: Spinner
 	private var removeDialog: AlertDialog? = null
@@ -35,8 +35,10 @@ class EditTaskActivity : Activity() {
 		super.onCreate(state)
 
 		taskId = intent.getLongExtra(EXTRA_TASK_ID, 0L)
-		val today = localDate(System.currentTimeMillis())
-		start = intent.getLongExtra(EXTRA_START, today)
+		val today = LocalDate.now()
+		start = LocalDate.ofEpochDay(
+			intent.getLongExtra(EXTRA_START, today.toEpochDay())
+		)
 		val task = db.getTask(taskId)
 		if (state == null && taskId != 0L && task == null) {
 			finish()
@@ -191,7 +193,7 @@ class EditTaskActivity : Activity() {
 		finish()
 	}
 
-	private fun formatDate(date: Long): String = DateUtils.formatDateTime(
+	private fun formatDate(date: LocalDate): String = DateUtils.formatDateTime(
 		this,
 		dayStart(date),
 		DateUtils.FORMAT_SHOW_DATE or
@@ -209,7 +211,7 @@ class EditTaskActivity : Activity() {
 	companion object {
 		const val EXTRA_TASK_ID = "task_id"
 
-		// The date a new task starts on as a date key (see localDate()).
+		// The date a new task starts on as an epoch day.
 		const val EXTRA_START = "start"
 
 		private const val STATE_INITIAL_RECURRENCE = "initial_recurrence"

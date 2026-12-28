@@ -13,6 +13,7 @@ import de.markusfisch.android.shadetasks.app.db
 import de.markusfisch.android.shadetasks.database.normalizeTaskText
 import de.markusfisch.android.shadetasks.notification.KEY_TASK_TEXT
 import de.markusfisch.android.shadetasks.notification.notifyTaskChange
+import java.time.LocalDate
 
 internal const val COMPLETION_FEEDBACK_MS = 300L
 
@@ -21,7 +22,9 @@ class ActionReceiver : BroadcastReceiver() {
 		when (intent?.action) {
 			ACTION_DONE -> {
 				val taskId = intent.getLongExtra(EXTRA_TASK_ID, 0L)
-				val due = intent.getLongExtra(EXTRA_DUE, 0L)
+				val due = LocalDate.ofEpochDay(
+					intent.getLongExtra(EXTRA_DUE, 0L)
+				)
 				if (check(context, taskId, due)) {
 					// System UI toggles the checkbox. Let it be seen
 					// before the entry disappears.
@@ -65,7 +68,7 @@ class ActionReceiver : BroadcastReceiver() {
 		context.notifyTaskChange()
 	}
 
-	private fun check(context: Context, taskId: Long, due: Long): Boolean {
+	private fun check(context: Context, taskId: Long, due: LocalDate): Boolean {
 		val message = try {
 			if (db.check(taskId, due)) return true
 			R.string.task_list_updated
@@ -81,6 +84,8 @@ class ActionReceiver : BroadcastReceiver() {
 		const val ACTION_ADD = "de.markusfisch.android.shadetasks.ADD"
 		const val ACTION_RESTORE = "de.markusfisch.android.shadetasks.RESTORE"
 		const val EXTRA_TASK_ID = "entry_task_id"
+
+		// The due date as an epoch day.
 		const val EXTRA_DUE = "entry_due"
 	}
 }
