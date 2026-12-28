@@ -12,16 +12,16 @@ import android.provider.BaseColumns
 class Database(context: Context) {
 	private val db: SQLiteDatabase = OpenHelper(context).writableDatabase
 
+	// The task is due from the given date on.
 	fun insertTask(
 		text: String,
-		now: Long = System.currentTimeMillis(),
+		start: Long = localDate(System.currentTimeMillis()),
 		recurrence: Recurrence = Recurrence.NONE
 	): Long = db.inTransaction {
-		val today = localDate(now)
 		val id = insert(TASKS, null, ContentValues().apply {
 			put(TASKS_TEXT, text)
 		})
-		if (id > 0L) insertRule(id, today, today, recurrence)
+		if (id > 0L) insertRule(id, start, start, recurrence)
 		id
 	}
 
@@ -39,20 +39,28 @@ class Database(context: Context) {
 	}
 
 	// A new rule applies from tomorrow, so today and the past stay as they
-	// are. Its intervals count from today.
+	// are. Its intervals count from today. A task that hasn't started yet
+	// keeps its start.
 	private fun changeRecurrence(id: Long, recurrence: Recurrence, today: Long) {
+		val start = getStart(id)
 		// A rule that doesn't apply yet can simply be replaced.
 		db.delete(
 			RULES, "$FK_TASK = ? AND $RULES_VALID_FROM > ?",
 			arrayOf(id.toString(), today.toString())
 		)
-		if (!hasRule(id)) {
-			// The date went back to before the task was added, for example
-			// in another time zone. Without a rule the task would be lost.
-			db.insertRule(id, today, today, recurrence)
+		if (start > today) {
+			db.insertRule(id, start, start, recurrence)
 		} else if (getTask(id)?.recurrence != recurrence) {
 			db.insertRule(id, today + DAY, today, recurrence)
 		}
+	}
+
+	private fun getStart(taskId: Long): Long = db.rawQuery(
+		"SELECT MIN($RULES_VALID_FROM) FROM $RULES WHERE $FK_TASK = ?",
+		arrayOf(taskId.toString())
+	).use {
+		it.moveToFirst()
+		it.getLong(0)
 	}
 
 	// Stops a task from being due without touching its completions. An open

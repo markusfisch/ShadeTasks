@@ -11,6 +11,7 @@
 	</plurals>
 	<string name="add">Hinzufügen</string>
 	<string name="new_task">Neue Aufgabe</string>
+	<string name="starting_on">Ab %1$s</string>
 	<string name="repeat">Wiederholen</string>
 	<string name="planned">Geplant</string>
 	<!-- Must list the entries of Recurrence in the same order. -->

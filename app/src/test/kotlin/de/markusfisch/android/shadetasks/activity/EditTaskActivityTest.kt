@@ -16,10 +16,12 @@ import de.markusfisch.android.shadetasks.app.db
 import de.markusfisch.android.shadetasks.database.DAY
 import de.markusfisch.android.shadetasks.database.Database
 import de.markusfisch.android.shadetasks.database.Recurrence
+import de.markusfisch.android.shadetasks.database.localDate
 import de.markusfisch.android.shadetasks.notification.KEY_TASK_TEXT
 import de.markusfisch.android.shadetasks.receiver.ActionReceiver
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -43,6 +45,25 @@ class EditTaskActivityTest {
 		Robolectric.buildActivity(EditTaskActivity::class.java, intent).setup().use {
 			db.removeTask(id)
 			assertFailedSaveKeepsDraft(it.get())
+		}
+	}
+
+	@Test
+	fun newTaskStartsOnTheGivenDay() {
+		val start = localDate(System.currentTimeMillis()) + 3 * DAY
+		val intent = Intent(RuntimeEnvironment.getApplication(), EditTaskActivity::class.java)
+			.putExtra(EditTaskActivity.EXTRA_START, start)
+		Robolectric.buildActivity(EditTaskActivity::class.java, intent).setup().use {
+			val activity = it.get()
+			assertNotEquals(activity.getString(R.string.new_task), activity.title)
+			activity.findViewById<EditText>(R.id.text).setText(ORIGINAL)
+			activity.findViewById<Button>(R.id.save).performClick()
+
+			assertTrue(activity.isFinishing)
+			assertTrue(db.getOpenEntries().isEmpty())
+			val entry = db.getEntries(start).single()
+			assertEquals(ORIGINAL, entry.text)
+			db.removeTask(entry.taskId)
 		}
 	}
 
@@ -86,7 +107,7 @@ class EditTaskActivityTest {
 	fun repeatingTaskCanBeEndedInsteadOfRemoved() {
 		val id = db.insertTask(
 			ORIGINAL,
-			System.currentTimeMillis() - 2 * DAY,
+			localDate(System.currentTimeMillis()) - 2 * DAY,
 			Recurrence.DAILY
 		)
 		val intent = Intent(RuntimeEnvironment.getApplication(), EditTaskActivity::class.java)

@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.text.Editable
 import android.text.InputFilter
 import android.text.TextWatcher
+import android.text.format.DateUtils
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.ArrayAdapter
@@ -18,11 +19,14 @@ import de.markusfisch.android.shadetasks.R
 import de.markusfisch.android.shadetasks.app.db
 import de.markusfisch.android.shadetasks.database.MAX_TASK_TEXT_LENGTH
 import de.markusfisch.android.shadetasks.database.Recurrence
+import de.markusfisch.android.shadetasks.database.dayStart
+import de.markusfisch.android.shadetasks.database.localDate
 import de.markusfisch.android.shadetasks.database.normalizeTaskText
 import de.markusfisch.android.shadetasks.notification.notifyTaskChange
 
 class EditTaskActivity : Activity() {
 	private var taskId = 0L
+	private var start = 0L
 	private var initialRecurrence = Recurrence.NONE
 	private lateinit var repeat: Spinner
 	private var removeDialog: AlertDialog? = null
@@ -31,6 +35,8 @@ class EditTaskActivity : Activity() {
 		super.onCreate(state)
 
 		taskId = intent.getLongExtra(EXTRA_TASK_ID, 0L)
+		val today = localDate(System.currentTimeMillis())
+		start = intent.getLongExtra(EXTRA_START, today)
 		val task = db.getTask(taskId)
 		if (state == null && taskId != 0L && task == null) {
 			finish()
@@ -38,7 +44,13 @@ class EditTaskActivity : Activity() {
 		}
 
 		setContentView(R.layout.activity_edit_task)
-		if (taskId == 0L) setTitle(R.string.new_task)
+		if (taskId == 0L) {
+			title = if (start == today) {
+				getString(R.string.new_task)
+			} else {
+				getString(R.string.starting_on, formatDate(start))
+			}
+		}
 		val textView = findViewById<EditText>(R.id.text)
 		textView.filters = arrayOf(
 			InputFilter.LengthFilter(MAX_TASK_TEXT_LENGTH)
@@ -160,7 +172,7 @@ class EditTaskActivity : Activity() {
 		val recurrence = Recurrence.entries[repeat.selectedItemPosition]
 		val saved = try {
 			if (taskId == 0L) {
-				db.insertTask(normalized, recurrence = recurrence) > 0L
+				db.insertTask(normalized, start, recurrence) > 0L
 			} else {
 				db.updateTask(
 					taskId,
@@ -179,6 +191,14 @@ class EditTaskActivity : Activity() {
 		finish()
 	}
 
+	private fun formatDate(date: Long): String = DateUtils.formatDateTime(
+		this,
+		dayStart(date),
+		DateUtils.FORMAT_SHOW_DATE or
+				DateUtils.FORMAT_SHOW_WEEKDAY or
+				DateUtils.FORMAT_ABBREV_ALL
+	)
+
 	private fun showError(message: Int) {
 		findViewById<TextView>(R.id.save_error).apply {
 			setText(message)
@@ -188,6 +208,9 @@ class EditTaskActivity : Activity() {
 
 	companion object {
 		const val EXTRA_TASK_ID = "task_id"
+
+		// The date a new task starts on as a date key (see localDate()).
+		const val EXTRA_START = "start"
 
 		private const val STATE_INITIAL_RECURRENCE = "initial_recurrence"
 		private const val STATE_ASKING_TO_REMOVE = "asking_to_remove"

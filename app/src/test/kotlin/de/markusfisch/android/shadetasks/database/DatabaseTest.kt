@@ -36,7 +36,7 @@ class DatabaseTest {
 	@Test
 	fun missedRecurringTaskIsListedFromItsFirstDueDate() {
 		val db = database()
-		db.insertTask(STRETCH, at(2, 9), Recurrence.WEEKLY)
+		db.insertTask(STRETCH, date(2), Recurrence.WEEKLY)
 		val today = at(20, 12)
 		assertEquals(
 			(2..20).toList(),
@@ -55,7 +55,7 @@ class DatabaseTest {
 	@Test
 	fun everyEntryCanBeCheckedAndUncheckedAtAnyTime() {
 		val db = database()
-		db.insertTask(STRETCH, at(2, 9), Recurrence.DAILY)
+		db.insertTask(STRETCH, date(2), Recurrence.DAILY)
 		val today = at(12, 12)
 		for (day in 2..12) {
 			val others = (2..12).filter { it != day }
@@ -84,7 +84,7 @@ class DatabaseTest {
 	@Test
 	fun lateCheckIsListedOnItsDayAndKeepsTheWeekday() {
 		val db = database()
-		db.insertTask(STRETCH, at(2, 9), Recurrence.WEEKLY)
+		db.insertTask(STRETCH, date(2), Recurrence.WEEKLY)
 		checkLatest(db, at(11, 10))
 		assertEquals(at(11, 10), db.getEntries(date(11), at(11, 12)).single().done)
 		assertTrue(db.getOpenEntries(at(15, 12)).isEmpty())
@@ -99,7 +99,7 @@ class DatabaseTest {
 	@Test
 	fun openOneTimeTaskIsListedOnEveryDayUntilToday() {
 		val db = database()
-		val id = db.insertTask(CALL_BACK, at(2, 9))
+		val id = db.insertTask(CALL_BACK, date(2))
 		val today = at(8, 12)
 		fun listed() = (1..31).filter {
 			db.getEntries(date(it), today).isNotEmpty()
@@ -127,9 +127,9 @@ class DatabaseTest {
 	@Test
 	fun tasksDoNotAffectEachOther() {
 		val db = database()
-		val daily = db.insertTask("Water plants", at(2, 9), Recurrence.DAILY)
-		val weekly = db.insertTask(STRETCH, at(2, 9), Recurrence.WEEKLY)
-		val once = db.insertTask(CALL_BACK, at(2, 9))
+		val daily = db.insertTask("Water plants", date(2), Recurrence.DAILY)
+		val weekly = db.insertTask(STRETCH, date(2), Recurrence.WEEKLY)
+		val once = db.insertTask(CALL_BACK, date(2))
 		val entry = db.getOpenEntries(at(2, 10)).single { it.taskId == weekly }
 		assertTrue(db.check(entry.taskId, entry.due, at(2, 10)))
 		assertEquals(
@@ -153,7 +153,7 @@ class DatabaseTest {
 		val db = database()
 		// Created on a Sunday evening in Berlin, which is already Monday
 		// in Tokyo.
-		db.insertTask("Plan the week", at(6, 20), Recurrence.WEEKLY)
+		db.insertTask("Plan the week", localDate(at(6, 20)), Recurrence.WEEKLY)
 		checkLatest(db, at(13) + 30 * 60 * 1000L)
 
 		TimeZone.setDefault(TimeZone.getTimeZone("Asia/Tokyo"))
@@ -166,7 +166,7 @@ class DatabaseTest {
 	@Test
 	fun dailyTaskStillWorksAfterTheClockWasAheadForAWhile() {
 		val db = database()
-		db.insertTask(STRETCH, at(2, 9), Recurrence.DAILY)
+		db.insertTask(STRETCH, date(2), Recurrence.DAILY)
 		db.getOpenEntries(at(30, 12))
 		for (day in 3..6) {
 			assertEquals(date(day), db.getOpenEntries(at(day, 12)).single().due)
@@ -178,7 +178,7 @@ class DatabaseTest {
 	@Test
 	fun checkedEntrySurvivesWhenItsDateIsReachedAgain() {
 		val db = database()
-		val id = db.insertTask(STRETCH, at(3, 9), Recurrence.DAILY)
+		val id = db.insertTask(STRETCH, date(3), Recurrence.DAILY)
 		checkLatest(db, at(5, 9))
 		// The date goes back and the new rules make the 5th due once more.
 		assertTrue(db.updateTask(id, STRETCH, Recurrence.WEEKLY, at(4, 20)))
@@ -190,7 +190,7 @@ class DatabaseTest {
 	@Test
 	fun oneTimeTaskStartsRepeatingToday() {
 		val db = database()
-		val id = db.insertTask(STRETCH, at(2, 9))
+		val id = db.insertTask(STRETCH, date(2))
 		assertTrue(db.updateTask(id, STRETCH, Recurrence.WEEKLY, at(8, 9)))
 		checkLatest(db, at(8, 10))
 		assertTrue(db.getOpenEntries(at(14, 12)).isEmpty())
@@ -200,7 +200,7 @@ class DatabaseTest {
 	@Test
 	fun newRuleAppliesFromTomorrow() {
 		val db = database()
-		val id = db.insertTask(STRETCH, at(2, 9), Recurrence.WEEKLY)
+		val id = db.insertTask(STRETCH, date(2), Recurrence.WEEKLY)
 		checkLatest(db, at(3, 10))
 		assertTrue(db.updateTask(id, STRETCH, Recurrence.DAILY, at(5, 9)))
 		assertTrue(db.getOpenEntries(at(5, 12)).isEmpty())
@@ -208,19 +208,37 @@ class DatabaseTest {
 	}
 
 	@Test
-	fun changingTheRuleKeepsTheTaskWhenTheDateWentBack() {
+	fun changingTheRuleKeepsTheStartOfAPlannedTask() {
 		val db = database()
 		val now = at(9, 16)
 		for (recurrence in Recurrence.entries) {
-			val id = db.insertTask(STRETCH, at(10, 9), Recurrence.DAILY)
+			val id = db.insertTask(STRETCH, date(10), Recurrence.DAILY)
 			assertTrue(db.updateTask(id, STRETCH, recurrence, now))
 			assertEquals(recurrence, db.getTask(id)?.recurrence)
 			assertEquals(
-				listOf(Entry(id, STRETCH, date(9))),
-				db.getOpenEntries(now)
+				listOf(Entry(id, STRETCH, date(10))),
+				db.getEntries(date(10), now)
 			)
+			assertTrue(db.getOpenEntries(now).isEmpty())
+			assertEquals(date(10), db.getOpenEntries(at(10, 12)).single().due)
 			db.removeTask(id)
 		}
+	}
+
+	@Test
+	fun plannedTaskIsOpenFromItsStart() {
+		val db = database()
+		val now = at(9, 12)
+		val id = db.insertTask(STRETCH, date(17), Recurrence.WEEKLY)
+		assertTrue(db.getOpenEntries(now).isEmpty())
+		assertTrue(db.getOpenEntries(at(16, 12)).isEmpty())
+		assertEquals(
+			listOf(17, 24, 31),
+			(1..31).filter { db.getEntries(date(it), now).isNotEmpty() }
+		)
+		assertEquals(date(17), db.getOpenEntries(at(18, 12)).single().due)
+		assertTrue(db.endTask(id, now))
+		assertNull(db.getTask(id))
 	}
 
 	// Runs every sequence of two rule changes on a task with different
@@ -237,7 +255,7 @@ class DatabaseTest {
 			for (history in histories) {
 				val case = "$first, $second, $third, done on $history"
 				val db = database()
-				val id = db.insertTask(STRETCH, at(2, 9), first)
+				val id = db.insertTask(STRETCH, date(2), first)
 				history.forEach { day ->
 					db.getOpenEntries(at(day, 10)).singleOrNull()?.let {
 						db.check(it.taskId, it.due, at(day, 10))
@@ -265,7 +283,7 @@ class DatabaseTest {
 	@Test
 	fun textOnlyUpdatePreservesTheCurrentRule() {
 		val db = database()
-		val id = db.insertTask(STRETCH, at(2, 9), Recurrence.DAILY)
+		val id = db.insertTask(STRETCH, date(2), Recurrence.DAILY)
 		assertTrue(db.updateTask(id, STRETCH, Recurrence.WEEKLY))
 		val newText = "New text"
 		assertTrue(db.updateTask(id, newText, null))
@@ -279,7 +297,7 @@ class DatabaseTest {
 		for (recurrence in Recurrence.entries.filter { it != Recurrence.NONE }) {
 			val case = recurrence.toString()
 			val db = database()
-			val id = db.insertTask(STRETCH, at(2, 9), recurrence)
+			val id = db.insertTask(STRETCH, date(2), recurrence)
 			checkLatest(db, at(2, 10))
 			// Repeats daily from the 6th on, but is never done again.
 			assertTrue(db.updateTask(id, STRETCH, Recurrence.DAILY, at(5, 9)))
@@ -302,7 +320,7 @@ class DatabaseTest {
 	@Test
 	fun entryDoneTodayCanBeReopenedAfterEnding() {
 		val db = database()
-		val id = db.insertTask(STRETCH, at(2, 9), Recurrence.DAILY)
+		val id = db.insertTask(STRETCH, date(2), Recurrence.DAILY)
 		val now = at(5, 12)
 		checkLatest(db, now)
 		assertTrue(db.endTask(id, now))
@@ -315,7 +333,7 @@ class DatabaseTest {
 	@Test
 	fun endedTaskCanRepeatAgain() {
 		val db = database()
-		val id = db.insertTask(STRETCH, at(2, 9), Recurrence.DAILY)
+		val id = db.insertTask(STRETCH, date(2), Recurrence.DAILY)
 		assertTrue(db.endTask(id, at(5, 12)))
 		assertTrue(db.updateTask(id, STRETCH, Recurrence.DAILY, at(8, 9)))
 		assertTrue(db.getOpenEntries(at(8, 12)).isEmpty())
@@ -325,7 +343,7 @@ class DatabaseTest {
 	@Test
 	fun endingATaskWithoutAnyHistoryRemovesIt() {
 		val db = database()
-		val id = db.insertTask(STRETCH, at(2, 9), Recurrence.DAILY)
+		val id = db.insertTask(STRETCH, date(2), Recurrence.DAILY)
 		assertTrue(db.endTask(id, at(2, 10)))
 		assertNull(db.getTask(id))
 		assertFalse(db.endTask(id, at(2, 10)))

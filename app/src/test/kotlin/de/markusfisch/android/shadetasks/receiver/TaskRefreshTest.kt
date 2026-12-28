@@ -32,7 +32,7 @@ class TaskRefreshTest {
 			timeInMillis = now
 			add(Calendar.DATE, -1)
 		}.timeInMillis
-		val id = db.insertTask(STRETCH, yesterday, Recurrence.DAILY)
+		val id = db.insertTask(STRETCH, localDate(yesterday), Recurrence.DAILY)
 		// Checked in the app, but the notification still shows it.
 		val stale = db.getOpenEntries(yesterday).single { it.taskId == id }
 		db.check(stale.taskId, stale.due, yesterday)
@@ -70,7 +70,7 @@ class TaskRefreshTest {
 		val yesterday = Calendar.getInstance().apply {
 			add(Calendar.DATE, -1)
 		}.timeInMillis
-		val id = db.insertTask(STRETCH, yesterday, Recurrence.DAILY)
+		val id = db.insertTask(STRETCH, localDate(yesterday), Recurrence.DAILY)
 		val shown = db.getOpenEntries(yesterday).single { it.taskId == id }
 
 		// goAsync() works for delivered broadcasts only.

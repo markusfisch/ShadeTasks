@@ -69,7 +69,10 @@ class MainActivity : Activity() {
 			openNotificationSettings()
 		}
 		findViewById<View>(R.id.add_task).setOnClickListener {
-			startActivity(Intent(this, EditTaskActivity::class.java))
+			startActivity(
+				Intent(this, EditTaskActivity::class.java)
+					.putExtra(EditTaskActivity.EXTRA_START, selectedDate())
+			)
 		}
 		calendar.findViewById<View>(R.id.previous_month).setOnClickListener {
 			changeMonth(-1)

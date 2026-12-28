@@ -22,6 +22,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowToast
 import java.util.Calendar
@@ -70,7 +71,7 @@ class MainActivityTest {
 			past.get(Calendar.DAY_OF_MONTH)
 		)
 
-		val id = db.insertTask(STRETCH, created.timeInMillis)
+		val id = db.insertTask(STRETCH, localDate(created.timeInMillis))
 		taskId = id
 		val saved = Bundle().apply {
 			putInt(MainActivity.STATE_YEAR, selected[0])
@@ -91,6 +92,12 @@ class MainActivityTest {
 				)
 				checkBox.performClick()
 			}
+			it.get().findViewById<View>(R.id.add_task).performClick()
+			assertEquals(
+				localDate(past.timeInMillis),
+				shadowOf(it.get()).nextStartedActivity
+					.getLongExtra(EditTaskActivity.EXTRA_START, 0L)
+			)
 			val state = Bundle()
 			it.saveInstanceState(state)
 			assertEquals(selected, selection(state))
