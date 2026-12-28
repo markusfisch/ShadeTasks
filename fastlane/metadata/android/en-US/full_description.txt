@@ -3,7 +3,12 @@ ShadeTasks shows your open tasks in a permanent notification.
 Check off a task right in the notification and it's gone. Add new tasks
 with the inline reply. Tap a task to edit it.
 
-The app itself is just a calendar of what you got done.
+Tasks can repeat daily, weekly or every 30 days. To plan a task, select
+the day it should start on in the calendar and add it there. It shows up
+in the notification from that day on.
+
+The calendar also shows what you got done. If you forgot to check off a
+task, check it on the day you did it.
 
 No account, no cloud, no internet permission. Your tasks never leave your
 device unless you enable Android's backup.

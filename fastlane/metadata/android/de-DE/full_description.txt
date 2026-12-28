@@ -5,7 +5,13 @@ Hake eine Aufgabe direkt in der Benachrichtigung ab und sie ist weg. Neue
 Aufgaben fügst du über die Direktantwort hinzu. Tippe auf eine Aufgabe, um
 sie zu bearbeiten.
 
-Die App selbst ist nur ein Kalender dessen, was du erledigt hast.
+Aufgaben können sich täglich, wöchentlich oder alle 30 Tage wiederholen.
+Um eine Aufgabe zu planen, wähle im Kalender den Tag, an dem sie beginnen
+soll, und füge sie dort hinzu. Ab diesem Tag steht sie in der
+Benachrichtigung.
+
+Der Kalender zeigt auch, was du erledigt hast. Hast du vergessen, eine
+Aufgabe abzuhaken, hake sie an dem Tag ab, an dem du sie erledigt hast.
 
 Kein Konto, keine Cloud, keine Internetberechtigung. Deine Aufgaben
 verlassen nie dein Gerät, es sei denn, du aktivierst die Android-Sicherung.
