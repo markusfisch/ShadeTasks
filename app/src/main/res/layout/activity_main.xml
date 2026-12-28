@@ -65,6 +65,5 @@
 		android:elevation="6dp"
 		android:src="@drawable/ic_add"
 		android:contentDescription="@string/new_task"
-		android:tooltipText="@string/new_task"
-		tools:targetApi="o"/>
+		android:tooltipText="@string/new_task"/>
 </FrameLayout>

@@ -36,9 +36,7 @@ private const val REQUEST_EDIT = 5
 fun Context.postTaskNotification() {
 	scheduleTaskRefresh()
 	val nm = getSystemService(NotificationManager::class.java)
-	if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-		createChannel(nm)
-	}
+	createChannel(nm)
 	try {
 		nm.notify(NOTIFICATION_ID, buildTaskNotification())
 	} catch (_: SecurityException) {
@@ -51,26 +49,16 @@ fun Context.areTaskNotificationsEnabled(): Boolean {
 	if (!nm.areNotificationsEnabled()) {
 		return false
 	}
-	if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-		val channel = nm.getNotificationChannel(CHANNEL_TASKS)
-		if (channel?.importance == NotificationManager.IMPORTANCE_NONE) {
-			return false
-		}
-	}
-	return true
+	val channel = nm.getNotificationChannel(CHANNEL_TASKS)
+	return channel?.importance != NotificationManager.IMPORTANCE_NONE
 }
 
 private fun Context.buildTaskNotification(): Notification {
 	val openEntries = db.getOpenEntries()
 	val openCount = openEntries.size
 
-	val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-		Notification.Builder(this, CHANNEL_TASKS)
-	} else {
-		@Suppress("DEPRECATION")
-		Notification.Builder(this).setPriority(Notification.PRIORITY_LOW)
-	}
-	builder.setSmallIcon(R.drawable.ic_notify)
+	val builder = Notification.Builder(this, CHANNEL_TASKS)
+		.setSmallIcon(R.drawable.ic_notify)
 		.setOngoing(true)
 		.setOnlyAlertOnce(true)
 		.setShowWhen(false)
@@ -209,9 +197,6 @@ private fun Context.actionPendingIntent(
 // Creating an existing channel again only updates its name, so this
 // also translates the name after the system language changed.
 private fun Context.createChannel(nm: NotificationManager) {
-	if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-		return
-	}
 	val channel = NotificationChannel(
 		CHANNEL_TASKS,
 		getString(R.string.channel_tasks),
