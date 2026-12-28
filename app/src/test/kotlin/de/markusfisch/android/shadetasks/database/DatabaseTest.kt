@@ -1,6 +1,5 @@
 package de.markusfisch.android.shadetasks.database
 
-import android.database.sqlite.SQLiteDatabase
 import de.markusfisch.android.shadetasks.CALL_BACK
 import de.markusfisch.android.shadetasks.STRETCH
 import org.junit.After
@@ -330,47 +329,6 @@ class DatabaseTest {
 		assertTrue(db.endTask(id, at(2, 10)))
 		assertNull(db.getTask(id))
 		assertFalse(db.endTask(id, at(2, 10)))
-	}
-
-	@Test
-	fun upgradeKeepsTasksAndCompletions() {
-		val context = RuntimeEnvironment.getApplication()
-		val file = context.getDatabasePath(Database.FILE_NAME)
-		file.parentFile?.mkdirs()
-		SQLiteDatabase.openOrCreateDatabase(file, null).use {
-			it.execSQL(
-				"""CREATE TABLE tasks (
-					_id INTEGER PRIMARY KEY AUTOINCREMENT,
-					text TEXT NOT NULL)"""
-			)
-			it.execSQL(
-				"""CREATE TABLE rules (
-					fk_task INTEGER NOT NULL REFERENCES tasks(_id) ON DELETE CASCADE,
-					valid_from DATE NOT NULL,
-					anchor DATE NOT NULL,
-					interval_days INTEGER NOT NULL
-						CHECK (interval_days IN (0, 1, 7, 30)),
-					PRIMARY KEY (fk_task, valid_from))"""
-			)
-			it.execSQL(
-				"""CREATE TABLE completions (
-					fk_task INTEGER NOT NULL REFERENCES tasks(_id) ON DELETE CASCADE,
-					due DATE NOT NULL,
-					done TIMESTAMP NOT NULL,
-					PRIMARY KEY (fk_task, due))"""
-			)
-			it.execSQL("INSERT INTO tasks VALUES (1, '$STRETCH')")
-			it.execSQL("INSERT INTO rules VALUES (1, ${date(2)}, ${date(2)}, 1)")
-			it.execSQL("INSERT INTO completions VALUES (1, ${date(2)}, ${at(2, 9)})")
-			it.version = 3
-		}
-
-		val db = database()
-		val now = at(3, 12)
-		assertEquals(at(2, 9), db.getEntries(date(2), now).single().done)
-		assertEquals(date(3), db.getOpenEntries(now).single().due)
-		assertTrue(db.endTask(1, now))
-		assertTrue(db.getOpenEntries(now).isEmpty())
 	}
 
 	private fun checkLatest(db: Database, now: Long) {

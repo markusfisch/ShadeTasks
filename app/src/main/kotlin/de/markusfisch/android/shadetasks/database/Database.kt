@@ -248,7 +248,7 @@ class Database(context: Context) {
 					$RULES_ANCHOR DATE NOT NULL,
 					$RULES_INTERVAL INTEGER NOT NULL
 						CHECK ($RULES_INTERVAL IN (0, 1, 7, 30)),
-					$RULES_ENDS_COLUMN,
+					$RULES_ENDS INTEGER NOT NULL DEFAULT 0,
 					PRIMARY KEY ($FK_TASK, $RULES_VALID_FROM))"""
 			)
 			db.execSQL(
@@ -267,11 +267,7 @@ class Database(context: Context) {
 			db: SQLiteDatabase,
 			oldVersion: Int,
 			newVersion: Int
-		) {
-			if (oldVersion == SCHEMA_VERSION_WITHOUT_ENDS) {
-				db.execSQL("ALTER TABLE $RULES ADD COLUMN $RULES_ENDS_COLUMN")
-			}
-		}
+		) = Unit
 
 		override fun onDowngrade(
 			db: SQLiteDatabase,
@@ -281,8 +277,7 @@ class Database(context: Context) {
 	}
 
 	companion object {
-		private const val SCHEMA_VERSION = 4
-		private const val SCHEMA_VERSION_WITHOUT_ENDS = 3
+		private const val SCHEMA_VERSION = 1
 
 		const val FILE_NAME = "tasks.db"
 		const val TASKS = "tasks"
@@ -300,8 +295,6 @@ class Database(context: Context) {
 
 		// Not 0 if the task ends with this rule.
 		private const val RULES_ENDS = "ends"
-		private const val RULES_ENDS_COLUMN =
-			"$RULES_ENDS INTEGER NOT NULL DEFAULT 0"
 
 		// The due dates that were checked, and when the task was done.
 		const val COMPLETIONS = "completions"
